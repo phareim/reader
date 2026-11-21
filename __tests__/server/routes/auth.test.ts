@@ -190,6 +190,69 @@ describe('POST /api/auth/sign-up', () => {
     expect(db.matching(/INSERT INTO "User"/)).toHaveLength(0)
   })
 
+  // The fake above answers the window count from a fixed number. This one
+  // keeps the auth_attempt rows the routes write, so the window is the code's.
+  const attemptDb = (user: Record<string, any> | null = null) => {
+    const rows: Array<{ email: string; ip: string | null; at: string }> = []
+    return fakeD1((call: D1Call) => {
+      if (/INSERT INTO "auth_attempt"/.test(call.sql)) {
+        rows.push({ email: call.binds[0], ip: call.binds[1], at: call.binds[2] })
+        return
+      }
+      if (/COUNT\(\*\) AS n FROM "auth_attempt" WHERE email = \?/.test(call.sql)) {
+        return { n: rows.filter((r) => r.email === call.binds[0] && r.at > call.binds[1]).length }
+      }
+      if (/COUNT\(\*\) AS n FROM "auth_attempt" WHERE ip = \?/.test(call.sql)) {
+        return { n: rows.filter((r) => r.ip === call.binds[0] && r.at > call.binds[1]).length }
+      }
+      if (/FROM "User" WHERE email = \?/.test(call.sql)) return user && call.binds[0] === user.email ? user : null
+    })
+  }
+  const from = (ip: string) => ({ config, headers: { 'cf-connecting-ip': ip } })
+
+  it('limits invite-code guesses from one address, even when every guess names a new email', async () => {
+    const db = attemptDb()
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {})
+
+    const statuses: number[] = []
+    for (let i = 0; i < 12; i++) {
+      const guess = { ...fresh, email: `guess${i}@example.com`, inviteCode: `guess-${i}` }
+      statuses.push((await post(signUp, db, guess, from('203.0.113.7'))).status)
+    }
+    // The right code does not get through the closed window either.
+    const right = await post(signUp, db, { ...fresh, email: 'guess99@example.com' }, from('203.0.113.7'))
+    warn.mockRestore()
+
+    expect(statuses).toEqual([...Array(10).fill(403), 429, 429])
+    expect(right.status).toBe(429)
+    expect(db.matching(/INSERT INTO "User"/)).toHaveLength(0)
+  })
+
+  it('does not hold another address, or a caller with no address header, to that window', async () => {
+    const db = attemptDb()
+    for (let i = 0; i < 10; i++) {
+      await post(signUp, db, { ...fresh, email: `guess${i}@example.com`, inviteCode: 'nope' }, from('203.0.113.7'))
+    }
+
+    const elsewhere = await post(signUp, db, fresh, from('198.51.100.20'))
+    const noHeader = await post(signUp, db, { ...fresh, email: 'other@example.com' }, { config })
+
+    expect(elsewhere.status).toBe(200)
+    expect(noHeader.status).toBe(200)
+  })
+
+  it('leaves sign-in out of the address window: only the email it names counts there', async () => {
+    const user = await userRow()
+    const db = attemptDb(user)
+    for (let i = 0; i < 10; i++) {
+      await post(signUp, db, { ...fresh, email: `guess${i}@example.com`, inviteCode: 'nope' }, from('203.0.113.7'))
+    }
+
+    const { status } = await post(signIn, db, { email: user.email, password: PASSWORD }, { headers: { 'cf-connecting-ip': '203.0.113.7' } })
+
+    expect(status).toBe(200)
+  })
+
   it('answers 400 for an email that is not a string', async () => {
     const db = authDb(null)
     const { status } = await post(signUp, db, { ...fresh, email: 123 }, { config })

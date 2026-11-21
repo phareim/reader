@@ -101,6 +101,24 @@ describe('POST /api/ingest', () => {
     expect(fts[0].binds).toEqual([44, 'Retitled', 'About otters', 'The stored body about badgers .'])
   })
 
+  it('still answers the replace when the stored body cannot be read, and leaves the index as it is', async () => {
+    const db = ingestDb({ existingId: 44 })
+    const bucket = fakeBucket({ 'articles/44.html': '<p>The stored body about badgers.</p>' })
+    bucket.get = async () => { throw new Error('R2 is unwell') }
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {})
+    const { content, ...withoutContent } = item
+
+    const { status, body } = await run(db, { ...withoutContent, replace: true, title: 'Retitled' }, bucket)
+    log.mockRestore()
+
+    // The card was rewritten; a search-index read must not turn that into a 500.
+    expect(status).toBe(200)
+    expect(body.replaced).toBe(true)
+    expect(db.matching(/UPDATE "Article" SET title = \?/)).toHaveLength(1)
+    // Unknown body: the index row is not rewritten with an empty one.
+    expect(db.matching(/"ArticleFts"/)).toHaveLength(0)
+  })
+
   it('records a second source’s copy of the same page as a read tombstone without a body', async () => {
     const db = ingestDb({ urlDup: { id: 30, source: 'x-bookmark' } })
     const bucket = fakeBucket()

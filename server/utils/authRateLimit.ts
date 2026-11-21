@@ -27,6 +27,28 @@ export async function assertNotRateLimited(event: H3Event, db: any, email: strin
   }
 }
 
+/**
+ * Sign-up only. The email there is whatever the caller types, so the
+ * per-email window never closes for someone guessing the invite code with a
+ * new address each time. This counts the failures recorded from the caller's
+ * client address instead (Cloudflare's header; auth-web forwards it over the
+ * service binding). A request without the header is held to nothing here.
+ */
+export async function assertAddressNotRateLimited(event: H3Event, db: any): Promise<void> {
+  const ip = event.node?.req?.headers?.['cf-connecting-ip']
+  if (typeof ip !== 'string' || !ip) return
+  const row = await db
+    .prepare('SELECT COUNT(*) AS n FROM "auth_attempt" WHERE ip = ? AND attempted_at > ?')
+    .bind(ip, windowStart())
+    .first()
+  if ((row?.n ?? 0) >= MAX_FAILURES) {
+    throw createError({
+      statusCode: 429,
+      statusMessage: 'Too many attempts — try again in a few minutes',
+    })
+  }
+}
+
 export async function recordFailedAttempt(event: H3Event, db: any, email: string): Promise<void> {
   const ip = event.node?.req?.headers?.['cf-connecting-ip'] ?? null
   await db

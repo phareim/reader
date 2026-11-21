@@ -4,7 +4,7 @@ import { hashPassword } from '~/server/utils/password'
 import { createSession } from '~/server/utils/session'
 import { toPublicUser } from '~/server/utils/auth'
 import { checkPassword } from '~/server/utils/passwordPolicy'
-import { assertNotRateLimited, recordFailedAttempt } from '~/server/utils/authRateLimit'
+import { assertNotRateLimited, assertAddressNotRateLimited, recordFailedAttempt } from '~/server/utils/authRateLimit'
 
 export default defineEventHandler(async (event) => {
   requireJson(event)
@@ -26,9 +26,11 @@ export default defineEventHandler(async (event) => {
   }
 
   // Wrong invite codes count against the same per-email window as failed
-  // sign-ins (auth_attempt), so the code cannot be guessed at full speed.
+  // sign-ins (auth_attempt), and against the caller's address: the email is
+  // the caller's choice here, so a new one per guess would reset the first.
   const db = getD1(event)
   await assertNotRateLimited(event, db, email)
+  await assertAddressNotRateLimited(event, db)
 
   // Case-insensitive, so "Ulrikke" on a phone keyboard still counts.
   if (typeof inviteCode !== 'string'

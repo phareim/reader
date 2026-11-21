@@ -86,9 +86,22 @@ export default defineEventHandler(async (event) => {
           publishedAt || null, contentKey, normalizeUrl(url), existing.id
         ).run()
         // A replace without `content` keeps the stored body (COALESCE above),
-        // so index that body rather than an empty one.
-        const bodyHtml = content || await fetchArticleContent(event, existing.content_key)
-        await indexArticleFts(event, { id: existing.id, title, summary, bodyHtml })
+        // so index that body rather than an empty one. The index is
+        // best-effort: when the stored body cannot be read, the card is still
+        // replaced and its index row stays as it was.
+        let bodyHtml: string | null | undefined = content
+        let bodyKnown = true
+        if (!content) {
+          try {
+            bodyHtml = await fetchArticleContent(event, existing.content_key)
+          } catch (err: any) {
+            bodyKnown = false
+            console.error(`FTS reindex skipped for article ${existing.id}:`, err.message)
+          }
+        }
+        if (bodyKnown) {
+          await indexArticleFts(event, { id: existing.id, title, summary, bodyHtml })
+        }
         return {
           success: true,
           ingested: false,
