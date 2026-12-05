@@ -18,6 +18,7 @@
         alt=""
         class="absolute inset-0 h-full w-full object-cover"
         decoding="async"
+        referrerpolicy="no-referrer"
         :fetchpriority="priority ? 'high' : 'low'"
         draggable="false"
         @error="failedImage = image"

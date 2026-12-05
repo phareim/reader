@@ -10,7 +10,7 @@ const PAGE_CSP = [
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
-  "img-src 'self' https: data: blob:",
+  "img-src 'self' https: http: data: blob:",
   "media-src 'self' https: blob:",
   "connect-src 'self'",
   "object-src 'none'",

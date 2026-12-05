@@ -193,8 +193,8 @@ html {
 .prose img {
   display: block;
   border-radius: var(--radius-img);
-  border: 1px solid var(--rule-card);
-  background: var(--bg-well);
+  outline: 1px solid rgba(255, 255, 255, 0.08);
+  outline-offset: -1px;
   margin: 28px auto;
 }
 
@@ -203,8 +203,9 @@ html {
 }
 
 .prose figure img {
-  margin: 0;
-  width: 100%;
+  margin: 0 auto;
+  width: auto;
+  max-width: 100%;
 }
 
 .prose figcaption {

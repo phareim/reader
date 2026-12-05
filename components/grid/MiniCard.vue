@@ -8,6 +8,7 @@
         class="absolute inset-0 h-full w-full object-cover"
         loading="lazy"
         decoding="async"
+        referrerpolicy="no-referrer"
         draggable="false"
         @error="failedImage = image"
       >

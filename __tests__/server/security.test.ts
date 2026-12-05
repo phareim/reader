@@ -1,7 +1,7 @@
 /** @jest-environment node */
 /** Security regression tests covering Package A fixes. */
 import { fakeD1, makeEvent, callHandler, mockFetch, SESSION_COOKIE } from '~/__tests__/mocks/nitro'
-import img from '~/server/api/img.get'
+import img, { sniffRasterMime } from '~/server/api/img.get'
 import csrf from '~/server/middleware/csrf'
 import mcpConfig from '~/server/api/user/mcp-config.get'
 import restFaded from '~/server/api/internal/rest-faded.post'
@@ -28,20 +28,65 @@ describe('GET /api/img security', () => {
     delete (globalThis as any).caches
   })
 
-  it('rejects image/svg+xml with 415 and sandbox CSP, never caching it', async () => {
+  it('rejects image/svg+xml with 415 on direct/non-image requests, and redirects safely for <img> subresources without caching', async () => {
     net = mockFetch(() => new Response('<svg><script>alert(1)</script></svg>', {
       status: 200,
       headers: { 'content-type': 'image/svg+xml' },
     }))
-    const { body } = await callHandler(img, makeEvent({
+    const direct = await callHandler(img, makeEvent({
       url: '/api/img?w=1080&u=https%3A%2F%2Fevil.example%2Fxss.svg',
       headers: SESSION_COOKIE,
       db: signedInSession(),
     }))
-    expect(body.status).toBe(415)
-    expect(body.headers.get('content-security-policy')).toContain('sandbox')
-    expect(body.headers.get('x-content-type-options')).toBe('nosniff')
+    expect(direct.body.status).toBe(415)
+    expect(direct.body.headers.get('content-security-policy')).toContain('sandbox')
+    expect(direct.body.headers.get('x-content-type-options')).toBe('nosniff')
     expect(cached).toBeUndefined()
+
+    const sub = await callHandler(img, makeEvent({
+      url: '/api/img?w=1080&u=https%3A%2F%2Fexample.com%2Fdiagram.svg',
+      headers: { ...SESSION_COOKIE, 'sec-fetch-dest': 'image' },
+      db: signedInSession(),
+    }))
+    expect(sub.body.status).toBe(302)
+    expect(sub.body.headers.get('location')).toBe('https://example.com/diagram.svg')
+    expect(cached).toBeUndefined()
+  })
+
+  it('omits sandbox CSP on raster image responses (Safari/WebKit compat) and strips it from cached hits', async () => {
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0])
+    // Simulate a legacy edge-cached raster response carrying sandbox CSP
+    cached = new Response(pngBytes, {
+      status: 200,
+      headers: {
+        'content-type': 'image/png',
+        'content-security-policy': "default-src 'none'; sandbox",
+        'cache-control': 'public, max-age=31536000',
+      },
+    })
+    net = mockFetch(() => undefined)
+    const { body } = await callHandler(img, makeEvent({
+      url: '/api/img?w=480&u=https%3A%2F%2Fexample.com%2Fcached.png',
+      headers: SESSION_COOKIE,
+      db: signedInSession(),
+    }))
+    expect(body.status).toBe(200)
+    expect(body.headers.get('content-security-policy')).toBeNull()
+    expect(body.headers.get('x-content-type-options')).toBe('nosniff')
+  })
+
+  it('sniffs raster magic bytes when upstream omits Content-Type (e.g. SMBC .webp)', async () => {
+    const webpBytes = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 0])
+    expect(sniffRasterMime(webpBytes)).toBe('image/webp')
+    net = mockFetch(() => new Response(webpBytes, { status: 200 }))
+    const { body } = await callHandler(img, makeEvent({
+      url: '/api/img?w=1080&u=https%3A%2F%2Fsmbc-comics.com%2Fcomic.webp',
+      headers: { ...SESSION_COOKIE, 'sec-fetch-dest': 'image' },
+      db: signedInSession(),
+    }))
+    expect(body.status).toBe(200)
+    expect(body.headers.get('content-type')).toBe('image/webp')
+    expect(body.headers.get('content-security-policy')).toBeNull()
   })
 
   it('requires a valid session even when the edge cache already holds the image', async () => {

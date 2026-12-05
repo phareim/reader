@@ -59,6 +59,7 @@ export function proxyContentImages(root: ParentNode): void {
     img.removeAttribute('sizes')
     img.setAttribute('loading', 'lazy')
     img.setAttribute('decoding', 'async')
+    img.setAttribute('referrerpolicy', 'no-referrer')
   })
 }
 

@@ -46,6 +46,7 @@
           alt=""
           decoding="async"
           fetchpriority="high"
+          referrerpolicy="no-referrer"
           @error="leadImageFailed = true"
         >
       </figure>
@@ -184,9 +185,13 @@ const relativeDate = computed(() =>
   article.value?.publishedAt ? formatRelativeDate(article.value.publishedAt) : '',
 )
 const sanitizedContent = computed(() =>
-  processArticleContent(article.value?.content, { title: article.value?.title }) ?? '',
+  processArticleContent(article.value?.content || article.value?.summary, { title: article.value?.title }) ?? '',
 )
 const minutes = computed(() => readingMinutes(sanitizedContent.value || article.value?.summary))
+
+watch(() => article.value?.imageUrl, () => {
+  leadImageFailed.value = false
+})
 
 // Show the lead image above the prose only when the article has a usable lead
 // image that isn't already rendered as an <img> inside the body.
@@ -470,17 +475,20 @@ onUnmounted(() => {
 }
 
 .lead-figure {
-  margin: 0 -24px 40px;
+  margin: 0 0 36px;
+  text-align: center;
 }
 
 .lead-figure img {
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
   display: block;
+  max-width: 100%;
+  width: auto;
+  height: auto;
+  max-height: 75vh;
+  margin: 0 auto;
   border-radius: var(--radius-img);
-  border: 1px solid var(--rule-card);
-  background: var(--bg-well);
+  outline: 1px solid rgba(255, 255, 255, 0.08);
+  outline-offset: -1px;
 }
 
 @media (max-width: 640px) {

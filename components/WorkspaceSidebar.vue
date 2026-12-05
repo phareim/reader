@@ -201,7 +201,7 @@ watch(() => route.fullPath, () => {
 })
 
 watch(loggedIn, (isIn) => {
-  if (isIn) {
+  if (import.meta.client && isIn) {
     ensureFeeds().catch(() => {})
     topicsApi?.ensureTopics().catch(() => {})
     ensureSavedArticleIds().catch(() => {})
