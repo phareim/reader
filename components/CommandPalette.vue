@@ -1,62 +1,77 @@
 <template>
   <Teleport to="body">
-    <!-- Above HelpOverlay's z-50 — the palette is summoned deliberately and
-         should never surface underneath another sheet. -->
     <div
       v-if="open"
-      class="fixed inset-0 z-[60] flex justify-center bg-black/30 px-5"
+      class="fixed inset-0 z-[60] flex justify-center bg-black/70 px-4 backdrop-blur-sm"
       @click.self="close"
     >
-      <CardFrame class="mt-[12dvh] flex h-fit max-h-[60dvh] w-full max-w-lg flex-col">
-        <input
-          ref="inputEl"
-          v-model="q"
-          type="text"
-          placeholder="Search articles — type > for commands"
-          autocapitalize="off"
-          autocorrect="off"
-          spellcheck="false"
-          class="w-full border-0 border-b border-rule bg-transparent px-4 py-3 text-lg text-ink outline-none placeholder:text-mute focus:border-accent"
-          @keydown="onInputKey"
-        />
-        <div v-if="rows.length" class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <div class="pal-box mt-[12dvh] flex h-fit max-h-[62dvh] w-full max-w-lg flex-col overflow-hidden">
+        <div class="flex items-center gap-2.5 border-b border-rule px-4 py-3">
+          <svg class="ico text-mute" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <line x1="20" y1="20" x2="16.2" y2="16.2" />
+          </svg>
+          <input
+            ref="inputEl"
+            v-model="q"
+            type="text"
+            placeholder="Search articles — type > for commands"
+            autocapitalize="off"
+            autocorrect="off"
+            spellcheck="false"
+            class="w-full bg-transparent text-[15px] text-ink outline-none placeholder:text-faint"
+            @keydown="onInputKey"
+          >
+          <span class="kbd">ESC</span>
+        </div>
+
+        <div v-if="rows.length" class="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1.5">
           <button
             v-for="(row, i) in rows"
             :key="row.key"
             :ref="(el) => setRowEl(i, el)"
             type="button"
-            class="pal-row block w-full border-b border-rule px-4 py-2.5 text-left last:border-0"
+            class="pal-row block w-full px-4 py-2.5 text-left transition-colors"
             :class="{ 'pal-row--selected': i === selected }"
             @mousedown.prevent
             @mousemove="selected = i"
             @click="run(row)"
           >
             <template v-if="row.kind === 'command'">
-              <div class="flex items-baseline justify-between gap-4">
-                <MonoLabel :accent="i === selected" :dash="i === selected">{{ row.label }}</MonoLabel>
-                <MonoLabel v-if="row.keys" class="shrink-0">{{ row.keys }}</MonoLabel>
+              <div class="flex items-center justify-between gap-4">
+                <span class="flex items-center gap-2 text-sm" :class="i === selected ? 'font-medium text-accent-ink' : 'text-ink'">
+                  <span v-if="i === selected" class="lime-dot" />
+                  <span>{{ row.label }}</span>
+                </span>
+                <span v-if="row.keys" class="kbd shrink-0">{{ row.keys }}</span>
               </div>
             </template>
+
             <template v-else-if="row.kind === 'highlight'">
-              <MonoLabel :accent="i === selected" :dash="i === selected" class="block min-w-0 truncate">{{ row.articleTitle }}</MonoLabel>
-              <div class="mt-0.5 truncate text-base leading-snug">
+              <MonoLabel :accent="i === selected" class="block min-w-0 truncate">{{ row.articleTitle }}</MonoLabel>
+              <div class="mt-1 truncate font-reading text-sm">
                 <mark class="hl">{{ row.label }}</mark>
               </div>
             </template>
+
             <template v-else>
-              <div class="flex items-baseline justify-between gap-4">
-                <MonoLabel :accent="i === selected" :dash="i === selected" class="min-w-0 truncate">{{ row.feedTitle }}</MonoLabel>
+              <div class="flex items-center justify-between gap-4">
+                <MonoLabel :accent="i === selected" class="min-w-0 truncate">{{ row.feedTitle }}</MonoLabel>
                 <MonoLabel class="shrink-0">{{ row.date }}</MonoLabel>
               </div>
-              <div class="mt-0.5 truncate text-base leading-snug text-ink">{{ row.label }}</div>
+              <div class="mt-0.5 truncate font-reading text-[15px] font-medium leading-snug text-ink">{{ row.label }}</div>
             </template>
           </button>
         </div>
-        <p v-else-if="searching" class="px-4 py-3 italic text-mute">Searching…</p>
-        <p v-else-if="mode === 'articles' && term.length >= 2 && settled" class="px-4 py-3 italic text-mute">
+
+        <p v-else-if="searching" class="px-4 py-4 text-sm text-mute">Searching…</p>
+        <p v-else-if="mode === 'articles' && term.length >= 2 && settled" class="px-4 py-4 text-sm text-mute">
           Nothing matches “{{ term }}”.
         </p>
-      </CardFrame>
+        <p v-else-if="mode === 'articles'" class="px-4 py-3 text-xs text-faint">
+          Type at least 2 characters to search articles and highlights, or <span class="kbd">></span> for commands.
+        </p>
+      </div>
     </div>
   </Teleport>
 </template>
@@ -64,13 +79,6 @@
 <script setup lang="ts">
 import { parsePaletteQuery, filterCommands } from '~/utils/palette'
 import { formatRelativeDate } from '~/utils/formatDate'
-
-/**
- * The command palette (⌘/Ctrl+Shift+P, keyboard-only — a desktop surface).
- * One centered input, two modes via utils/palette.ts: a leading `>` narrows
- * the command list, anything else full-text-searches articles (the same
- * `GET /api/search` as /search, with its debounce + sequence guard).
- */
 
 interface SearchHit {
   id: number
@@ -91,7 +99,7 @@ type Row =
   | { kind: 'article'; key: string; label: string; feedTitle: string; date: string; id: number }
   | { kind: 'highlight'; key: string; label: string; articleTitle: string; articleId: number }
 
-const open = ref(false)
+const { open, initialQuery, openPalette: openSharedPalette, closePalette } = useCommandPalette()
 const q = ref('')
 const selected = ref(0)
 const results = ref<SearchHit[]>([])
@@ -109,8 +117,6 @@ const parsed = computed(() => parsePaletteQuery(q.value))
 const mode = computed(() => parsed.value.mode)
 const term = computed(() => parsed.value.term)
 
-// `keys` is the command's global chord where one exists (shown right-aligned
-// in the row, same notation as HelpOverlay) — most commands are palette-only.
 const commands: { id: string; label: string; keys?: string; action: () => void | Promise<void> }[] = [
   { id: 'deck', label: 'Go to Deck', action: () => navigateTo('/') },
   { id: 'found', label: 'Go to Found', action: () => navigateTo('/found') },
@@ -125,7 +131,7 @@ const commands: { id: string; label: string; keys?: string; action: () => void |
   {
     id: 'sync',
     label: 'Sync all feeds',
-    keys: 'shift + r',
+    keys: 'Shift+R',
     action: async () => {
       try {
         await syncAll()
@@ -155,8 +161,6 @@ const rows = computed<Row[]>(() => {
     date: r.publishedAt ? formatRelativeDate(r.publishedAt) : '',
     id: r.id,
   }))
-  // Highlights ride below the article hits, recognizable by the yellow
-  // wash alone — no section header needed.
   const highlights = hlResults.value.map((h) => ({
     kind: 'highlight' as const,
     key: `hl:${h.id}`,
@@ -171,8 +175,6 @@ watch(rows, () => {
   selected.value = 0
 })
 
-// Article search: 250ms debounce, sequence-guarded against out-of-order
-// responses — the same discipline as pages/search.vue.
 let debounce: ReturnType<typeof setTimeout> | null = null
 let seq = 0
 
@@ -191,8 +193,6 @@ watch([mode, term], () => {
 async function runSearch() {
   const mySeq = ++seq
   searching.value = true
-  // Articles and highlights in parallel; each fails soft to an empty list
-  // so a hiccup in one never hides the other's hits.
   const [articleHits, highlightHits] = await Promise.all([
     $fetch<{ results: SearchHit[] }>('/api/search', { params: { q: term.value, limit: 8 } })
       .then((res) => res.results)
@@ -208,20 +208,22 @@ async function runSearch() {
   searching.value = false
 }
 
-function openPalette() {
-  q.value = ''
-  results.value = []
-  hlResults.value = []
-  selected.value = 0
-  settled.value = false
-  open.value = true
-  nextTick(() => inputEl.value?.focus())
-}
+watch(open, (isOpen) => {
+  if (isOpen) {
+    q.value = initialQuery.value || ''
+    results.value = []
+    hlResults.value = []
+    selected.value = 0
+    settled.value = false
+    nextTick(() => inputEl.value?.focus())
+  } else {
+    if (debounce) clearTimeout(debounce)
+    seq++
+  }
+})
 
 function close() {
-  open.value = false
-  if (debounce) clearTimeout(debounce)
-  seq++ // orphan any in-flight search
+  closePalette()
 }
 
 async function run(row: Row) {
@@ -251,9 +253,6 @@ function onInputKey(e: KeyboardEvent) {
   } else if (e.key === 'Escape') { e.preventDefault(); close() }
 }
 
-// The global chords: ⌘/Ctrl+Shift+P and the ⌘/Ctrl+K alias. Meta/ctrl is
-// part of both, so the page handlers' modifier guard already keeps these
-// keypresses away from the deck and reader verbs.
 function onGlobalKey(e: KeyboardEvent) {
   const chord =
     (e.metaKey || e.ctrlKey) &&
@@ -262,7 +261,7 @@ function onGlobalKey(e: KeyboardEvent) {
   if (chord) {
     e.preventDefault()
     if (open.value) close()
-    else openPalette()
+    else openSharedPalette()
   }
 }
 
@@ -271,14 +270,20 @@ onUnmounted(() => window.removeEventListener('keydown', onGlobalKey))
 </script>
 
 <style scoped>
+.pal-box {
+  background: var(--bg-pill);
+  border: 1px solid var(--rule-segment);
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+}
 .pal-row {
   background: transparent;
 }
 .pal-row--selected {
-  background: var(--surface-sunk);
+  background: var(--bg-hover);
 }
 .pal-row:focus-visible {
-  outline: 1px solid var(--tufte-accent);
+  outline: 1px solid var(--accent-lime);
   outline-offset: -1px;
 }
 </style>

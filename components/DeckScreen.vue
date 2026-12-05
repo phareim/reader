@@ -1,73 +1,150 @@
 <template>
-  <!--
-    Clip at the viewport, not at the centered reading column: dragged cards
-    must stay visible all the way to the screen edge. The fixed shell still
-    contributes no document height; grid mode scrolls inside its own scroller.
-  -->
-  <div class="fixed inset-0 overflow-hidden">
-  <main
-    class="absolute inset-0 mx-auto flex max-w-xl flex-col overscroll-none px-4 pt-4"
-    style="padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));"
-  >
-    <header class="flex items-baseline justify-between gap-3 pb-3">
-      <MonoLabel dash class="min-w-0 truncate">{{ props.title ?? props.tag ?? 'The Reader' }}</MonoLabel>
-      <span v-if="!signedOut" class="flex shrink-0 items-baseline gap-3 whitespace-nowrap">
+  <div class="deck-viewport flex h-dvh flex-col overflow-hidden bg-paper">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button
+          class="mobile-menu-btn"
+          type="button"
+          aria-label="Toggle navigation"
+          @click="toggleSidebar"
+        >
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7" />
+            <line x1="4" y1="12" x2="20" y2="12" />
+            <line x1="4" y1="17" x2="20" y2="17" />
+          </svg>
+        </button>
+
+        <span class="flex min-w-0 items-center gap-2">
+          <span v-if="!signedOut && headerCount > 0" class="lime-dot" aria-hidden="true" />
+          <MonoLabel class="topbar-title min-w-0 truncate text-ink">{{ props.title ?? props.tag ?? 'The Reader' }}</MonoLabel>
+          <span
+            v-if="!signedOut"
+            class="topbar-meta"
+            :aria-label="`${headerCount} unread`"
+          >· {{ softCount(headerCount) }}</span>
+        </span>
+      </div>
+
+      <div v-if="!signedOut" class="topbar-actions">
         <ClientOnly>
-          <span class="flex items-baseline gap-1.5" role="group" aria-label="View mode">
+          <div class="seg-control two-col view-seg" role="group" aria-label="View mode">
             <button
-              class="view-toggle tap-pad--y font-mono uppercase"
-              :class="viewMode === 'deck' ? 'border-b border-ink text-ink' : 'border-b border-transparent text-mute'"
+              type="button"
+              class="seg-btn view-toggle"
+              :class="{ active: viewMode === 'deck' }"
               :aria-pressed="viewMode === 'deck'"
               @click="setViewMode('deck')"
             >Deck</button>
-            <span class="view-toggle text-mute">/</span>
             <button
-              class="view-toggle tap-pad--y font-mono uppercase"
-              :class="viewMode === 'grid' ? 'border-b border-ink text-ink' : 'border-b border-transparent text-mute'"
+              type="button"
+              class="seg-btn view-toggle"
+              :class="{ active: viewMode === 'grid' }"
               :aria-pressed="viewMode === 'grid'"
               @click="setViewMode('grid')"
             >Grid</button>
-          </span>
+          </div>
         </ClientOnly>
-        <MonoLabel class="inline-flex items-center gap-1" :aria-label="`${headerCount} unread`">
-          {{ softCount(headerCount) }}
+
+        <button
+          type="button"
+          class="action-btn icon-only"
+          :disabled="syncing"
+          title="Sync feeds (Shift+R)"
+          aria-label="Sync feeds"
+          @click="syncAll"
+        >
           <svg
-            class="h-3 w-3"
+            class="ico"
+            :class="{ 'animate-spin': syncing }"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
-            stroke-width="1.5"
+            stroke-width="1.75"
             stroke-linecap="round"
             stroke-linejoin="round"
             aria-hidden="true"
           >
-            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
-            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+            <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+            <path d="M3 3v5h5" />
+            <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+            <path d="M16 16h5v5" />
           </svg>
-        </MonoLabel>
-      </span>
-    </header>
-    <HairlineRule desk />
+        </button>
 
-    <div class="relative min-h-0 flex-1 py-4">
+        <button
+          type="button"
+          class="action-btn icon-only hidden sm:inline-flex"
+          title="Keyboard shortcuts (?)"
+          aria-label="Keyboard shortcuts"
+          @click="helpOpen = true"
+        >
+          <span style="font-size: 13px; font-weight: 500;">?</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="deck-stage relative flex min-h-0 flex-1 flex-col overflow-hidden">
       <ClientOnly>
-        <!-- Signed out: a calm doorstep instead of an inexplicably empty deck.
-             Gated on `checked` so it never flashes during the session fetch. -->
-        <div v-if="signedOut" class="flex h-full flex-col items-center justify-center gap-6 text-center">
-          <p class="max-w-xs italic leading-relaxed text-mute">
+        <!-- Signed out doorstep -->
+        <div v-if="signedOut" class="flex h-full flex-col items-center justify-center gap-6 px-6 text-center">
+          <div class="flex items-center gap-2.5 text-lg font-semibold tracking-tight text-ink">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#f3f3f3" d="M12 2a10 10 0 1 0 9.16 14L13.5 12l7.66-4A10 10 0 0 0 12 2Z" />
+            </svg>
+            <span>The Reader</span>
+          </div>
+          <p class="max-w-xs font-reading text-base font-light leading-relaxed text-mute">
             A calm reader for your feeds, saved articles, and highlights.
           </p>
           <ActionLabel accent @click="goLogin">Sign in</ActionLabel>
         </div>
+
         <template v-else-if="loaded">
-          <CardStack
+          <div
             v-if="viewMode === 'deck'"
-            ref="stack"
-            :articles="deckArticles"
-            :can-elevate="personal"
-            :no-feeds="!props.tag && !props.feedId && feedsLoaded && feeds.length === 0"
-            @count="unreadCount = $event"
-          />
+            class="mx-auto flex h-full w-full max-w-[540px] flex-col px-4 pt-4 pb-3 sm:px-6 sm:pt-6 sm:pb-5"
+          >
+            <div class="relative min-h-0 flex-1">
+              <CardStack
+                ref="stack"
+                :articles="deckArticles"
+                :can-elevate="personal"
+                :no-feeds="!props.tag && !props.feedId && feedsLoaded && feeds.length === 0"
+                @count="unreadCount = $event"
+              />
+            </div>
+
+            <!-- Quiet desktop triage bar so mouse users never have to guess swipes -->
+            <div v-if="unreadCount > 0" class="mt-4 hidden items-center justify-center gap-2 md:flex">
+              <button type="button" class="btn-subtle" title="Mark read (← / x)" @click="stack?.commit('left')">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                <span>Read</span>
+              </button>
+              <button type="button" class="btn-subtle" title="Skip to back (↓ / j)" @click="stack?.commit('down')">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+                <span>Skip</span>
+              </button>
+              <button v-if="personal" type="button" class="btn-subtle" title="Elevate to SFL (↑)" @click="stack?.commit('up')">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="17 11 12 6 7 11" />
+                  <line x1="12" y1="6" x2="12" y2="18" />
+                </svg>
+                <span>Elevate</span>
+              </button>
+              <button type="button" class="btn-primary" title="Save to Shelf (→)" @click="stack?.commit('right')">
+                <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 4h12v16l-6-4-6 4V4z" />
+                </svg>
+                <span>Save</span>
+              </button>
+            </div>
+          </div>
+
           <ArticleGrid
             v-else
             ref="grid"
@@ -79,14 +156,14 @@
             @mark-all-read="markAllRead"
           />
         </template>
+
         <div v-else class="flex h-full items-center justify-center">
           <MonoLabel dash>Loading&hellip;</MonoLabel>
         </div>
       </ClientOnly>
-    </div>
+    </main>
 
     <HelpOverlay :open="helpOpen" :mode="viewMode" @close="helpOpen = false" />
-  </main>
   </div>
 </template>
 
@@ -102,9 +179,11 @@ const { fetchSavedArticleIds, savedArticleIds } = useSavedArticles()
 const { syncAll: syncFeeds, refreshFeed, feeds, ensureFeeds, fetchFeeds } = useFeeds()
 const { viewMode, setViewMode } = useViewMode()
 const { personal, loggedIn, checked, fetchSession } = useAuth()
+const sidebar = typeof useSidebar === 'function' ? useSidebar() : null
+function toggleSidebar() {
+  sidebar?.toggleSidebar()
+}
 
-// "Definitely signed out" (session check done, no user) — drives the
-// doorstep state and hides the deck chrome that only makes sense signed in.
 const signedOut = computed(() => checked.value && !loggedIn.value)
 const goLogin = () => navigateTo('/login')
 const { showSuccess, showError } = useToast()
@@ -114,41 +193,27 @@ const grid = ref()
 const syncing = ref(false)
 const helpOpen = ref(false)
 
-// SNAPSHOT, deliberately not the live `unreadArticles` computed: markAsRead
-// optimistically flips isRead, which would shrink a computed deck on every
-// read-swipe, retrigger CardStack's refill watcher, and wipe the deck +
-// undo history mid-session. The deck refills only on load, explicit sync,
-// and returning from the grid (all explicit boundaries).
 const deckArticles = ref<Article[]>([])
-const unreadCount = ref(0) // kept live by CardStack's @count emit
-const loaded = ref(false) // gate CardStack so its empty state never flashes pre-fetch
-const feedsLoaded = ref(false) // gate the zero-feeds empty state the same way
+const unreadCount = ref(0)
+const loaded = ref(false)
+const feedsLoaded = ref(false)
 
-// The grid, by contrast, binds the LIVE list: a card marked read or saved
-// SHOULD leave a survey view, and undo re-inserts it automatically. Saved
-// articles are filtered too because the server excludes them (excludeSaved),
-// so a saved (right-swiped) card must not linger.
 const gridArticles = computed(() =>
-  unreadArticles.value.filter((a) => !savedArticleIds.value.has(a.id)) as Article[]
+  unreadArticles.value.filter((a) => !savedArticleIds.value.has(a.id)) as Article[],
 )
 
-// Grid header count: the server total minus everything fetched-then-consumed
-// locally — honest about unfetched pages, live as cards leave. Clamped so a
-// stale total can never undercount what is actually on screen.
 const gridCount = computed(() => {
   const consumed = articles.value.length - gridArticles.value.length
   return Math.max(gridArticles.value.length, total.value - consumed)
 })
 const headerCount = computed(() =>
-  viewMode.value === 'deck' ? unreadCount.value : gridCount.value
+  viewMode.value === 'deck' ? unreadCount.value : gridCount.value,
 )
 
 function refillDeck() {
   deckArticles.value = [...unreadArticles.value] as Article[]
 }
 
-// Re-snapshot when returning from the grid so grid verbs (reads/saves) are
-// reflected in the deck — same explicit-boundary rule as load and sync.
 watch(viewMode, (mode) => {
   if (mode === 'deck' && loaded.value) refillDeck()
 })
@@ -156,9 +221,6 @@ watch(viewMode, (mode) => {
 const loadArticles = () => fetchArticles(props.feedId, undefined, props.tag)
 
 onMounted(async () => {
-  // Signed out (the doorstep on `/`): don't ask the protected APIs for a
-  // deck nobody can see. On the gated decks SSR's login gate has settled
-  // `checked` already; on `/` this shares useAuth's in-flight check.
   if (!checked.value) await fetchSession()
   if (signedOut.value) return
   let is404 = false
@@ -170,14 +232,9 @@ onMounted(async () => {
   } finally {
     if (!is404) loaded.value = true
   }
-  // Best-effort, after the deck: only needed to tell "no sources yet"
-  // apart from "all caught up" in the empty state. Reuses cached feeds.
   ;(ensureFeeds ?? fetchFeeds)().catch(() => {}).finally(() => { feedsLoaded.value = true })
 })
 
-// On a feed-scoped deck, sync just that feed — but only when we know it's a
-// pull feed (found/manual are push-only). Unknown or push-only ⇒ full sync,
-// the pre-existing behavior.
 const scopedSyncFeed = computed(() => {
   if (props.feedId == null) return null
   const feed = feeds.value.find((f) => f.id === props.feedId)
@@ -202,9 +259,6 @@ async function syncAll() {
   }
 }
 
-// The grid's bottom "Mark all read": marks the whole current scope (feed,
-// tag, or everything) read server-side — past unfetched pages too — then
-// refetches so the grid and header count settle honestly.
 const markingAll = ref(false)
 async function markAllRead() {
   if (markingAll.value) return
@@ -212,7 +266,7 @@ async function markAllRead() {
   try {
     const res = await markAllAsRead(props.feedId, props.tag)
     await loadArticles()
-    refillDeck() // keep the deck snapshot honest for a later toggle back
+    refillDeck()
     const n = res?.markedCount ?? 0
     showSuccess(n === 1 ? '1 article marked read' : `${n} articles marked read`)
   } catch {
@@ -222,8 +276,6 @@ async function markAllRead() {
   }
 }
 
-// Deck keyboard verbs. Shift is deliberately NOT in the modifier guard:
-// '?' requires shift, and shift+R is the sync-all chord.
 function onKey(e: KeyboardEvent) {
   if (e.metaKey || e.ctrlKey || e.altKey) return
   if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
@@ -233,8 +285,6 @@ function onKey(e: KeyboardEvent) {
     return
   }
   if (viewMode.value === 'grid') {
-    // Grid mode: vertical belongs to scrolling — arrows and o/Enter stay
-    // native (no preventDefault), there is no top card for them to act on.
     if (e.key === 'u') {
       grid.value?.undo()
     } else if (e.key === '?') {
@@ -247,9 +297,6 @@ function onKey(e: KeyboardEvent) {
     }
     return
   }
-  // x / e / j / k mirror the mail-reader idiom: x and e (Gmail's archive)
-  // read (←), j skips forward (↓), k brings the previous card back (the
-  // inverse rotation).
   const map: Record<string, string> = {
     ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down',
     x: 'left', e: 'left', j: 'down',
@@ -264,8 +311,6 @@ function onKey(e: KeyboardEvent) {
   } else if (e.key === '?') {
     helpOpen.value = !helpOpen.value
   } else if (e.key === 'o' || e.key === 'Enter') {
-    // Ask the stack for its live top card — the page's deck snapshot
-    // goes stale as soon as the first commit removes a card.
     stack.value?.openTop()
   } else if (e.key === 'R' && e.shiftKey) {
     syncAll()
@@ -279,13 +324,17 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <style scoped>
-/* `tap-pad--y` in the template grows the pressable box vertically only — the
-   two words sit 6px apart, so a sideways pad would make them fight for taps. */
-.view-toggle {
-  font-size: 10px;
-  letter-spacing: 0.16em;
+.view-seg {
+  min-width: 112px;
 }
-button.view-toggle:focus-visible {
-  outline: 1px solid var(--tufte-accent);
+
+.view-seg .seg-btn {
+  padding: 5px 10px;
+}
+
+@media (max-width: 960px) {
+  .deck-stage {
+    padding-bottom: calc(3.5rem + env(safe-area-inset-bottom));
+  }
 }
 </style>

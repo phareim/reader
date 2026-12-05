@@ -1,10 +1,16 @@
 <template>
   <Teleport to="body">
-    <div class="tufte-sheet fixed inset-0 z-50 overflow-y-auto bg-paper" role="dialog" aria-modal="true" aria-label="Edit tags">
-      <div class="mx-auto max-w-measure px-5 py-6">
+    <div
+      class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/75 px-4 py-8 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Edit tags"
+      @click.self="emit('close')"
+    >
+      <div class="juice-card w-full max-w-lg p-6 shadow-2xl">
         <header class="flex items-baseline justify-between gap-3">
-          <MonoLabel dash>Tags</MonoLabel>
-          <span class="min-w-0 truncate text-lg text-ink">{{ feed.title }}</span>
+          <MonoLabel dash class="text-ink">Tags</MonoLabel>
+          <span class="min-w-0 truncate text-sm font-medium text-mute">{{ feed.title }}</span>
         </header>
         <HairlineRule class="mt-3 mb-5" />
 
@@ -13,7 +19,7 @@
             v-for="tag in draft"
             :key="tag"
             type="button"
-            class="tag-chip"
+            class="tag-chip juice-chip active"
             :aria-label="`Remove tag ${tag}`"
             @click="removeTag(tag)"
           >{{ tag }}&nbsp;&times;</button>
@@ -26,23 +32,23 @@
           type="text"
           placeholder="Type to add or filter…"
           aria-autocomplete="list"
-          class="mt-5 w-full border-0 border-b border-rule bg-transparent py-1.5 text-ink outline-none focus:border-accent"
+          class="juice-input mt-5"
           @keydown="onInputKey"
-        />
+        >
 
-        <ul v-if="suggestions.length" class="mt-2">
-          <li v-for="(tag, i) in suggestions" :key="tag" class="border-b border-rule last:border-0">
+        <ul v-if="suggestions.length" class="mt-3 max-h-48 divide-y divide-rule overflow-y-auto rounded-[10px] border border-rule-card bg-paper-sunk">
+          <li v-for="(tag, i) in suggestions" :key="tag">
             <button
               type="button"
-              class="suggestion w-full py-2 text-left"
-              :class="i === highlight ? 'text-ink' : 'text-mute hover:text-ink'"
+              class="suggestion w-full px-3.5 py-2 text-left text-xs font-medium transition-colors"
+              :class="i === highlight ? 'bg-paper-hover text-accent-ink' : 'text-mute hover:bg-paper-pill hover:text-ink'"
               @click="addTag(tag)"
-            ><template v-if="i === highlight">&mdash;&nbsp;</template>{{ tag }}</button>
+            >{{ tag }}</button>
           </li>
         </ul>
 
-        <HairlineRule class="mt-8" />
-        <div class="mt-4 flex justify-end gap-3">
+        <HairlineRule class="mt-6" />
+        <div class="mt-4 flex justify-end gap-2.5">
           <ActionLabel @click="emit('close')">Cancel</ActionLabel>
           <ActionLabel accent @click="emit('save', [...draft])">Save</ActionLabel>
         </div>
@@ -123,22 +129,3 @@ onMounted(() => {
 })
 onUnmounted(() => window.removeEventListener('keydown', onWindowKey))
 </script>
-
-<style scoped>
-.tag-chip,
-.suggestion {
-  font-family: 'SF Mono', ui-monospace, Menlo, monospace;
-  font-size: 10px;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  border-radius: 0;
-}
-.tag-chip {
-  border: 1px solid var(--border-rule);
-  color: var(--text-strong);
-  padding: 4px 8px;
-}
-.tag-chip:hover { border-color: var(--border-strong); }
-.tag-chip:focus-visible,
-.suggestion:focus-visible { outline: 1px solid var(--tufte-accent); }
-</style>

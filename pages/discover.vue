@@ -1,50 +1,57 @@
 <template>
-  <main class="fixed inset-0 overflow-y-auto overscroll-none">
-    <div class="mx-auto max-w-measure px-3 pt-4 pb-20 sm:px-5 sm:pt-6">
-      <div class="tufte-sheet room-sheet px-5 py-6">
-        <header class="flex items-baseline justify-between">
-          <MonoLabel dash>Discover</MonoLabel>
-          <MonoLabel>{{ rows.length ? `${rows.length} recommended` : '' }}</MonoLabel>
-        </header>
-        <HairlineRule class="mt-3" />
-        <p class="mt-3 text-sm italic text-mute">Blogs your sources link to.</p>
+  <header class="topbar">
+    <div class="topbar-left">
+      <button class="mobile-menu-btn" type="button" aria-label="Toggle navigation" @click="toggleSidebar">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="4" y1="7" x2="20" y2="7" />
+          <line x1="4" y1="12" x2="20" y2="12" />
+          <line x1="4" y1="17" x2="20" y2="17" />
+        </svg>
+      </button>
+      <MonoLabel dash class="topbar-title text-ink">Discover</MonoLabel>
+      <span v-if="rows.length" class="topbar-meta">· {{ rows.length }} recommended</span>
+    </div>
+  </header>
 
-        <p v-if="loading" class="mt-8 italic text-mute">Loading…</p>
-        <div v-else-if="rows.length === 0" class="mt-8">
-          <p class="italic text-mute">
-            Nothing new yet — the crawl visits your sources' blogrolls a few times a day.
-          </p>
-          <ActionLabel class="mt-5" :disabled="refreshing" @click="lookNow">
-            {{ refreshing ? 'Looking…' : 'Look now' }}
-          </ActionLabel>
-        </div>
+  <main class="room-scroll">
+    <div class="room-shell">
+      <p class="mb-6 text-sm text-mute">Blogs your sources link to.</p>
 
-        <TransitionGroup v-else tag="ul" name="disc">
-          <li v-for="row in rows" :key="row.id" class="border-b border-rule py-5">
-            <div class="flex items-baseline justify-between gap-4">
-              <a
-                v-if="row.siteUrl || row.feedUrl"
-                :href="row.siteUrl || row.feedUrl"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="min-w-0 text-lg text-ink focus-visible:outline focus-visible:outline-1"
-              >{{ row.title }}</a>
-              <span v-else class="min-w-0 text-lg text-ink">{{ row.title }}</span>
-              <MonoLabel class="shrink-0">{{ row.siteHost }}</MonoLabel>
-            </div>
-            <p class="mt-1.5"><MonoLabel dash>{{ viaLine(row) }}</MonoLabel></p>
-            <p v-if="row.description" class="description mt-2 text-sm text-mute">{{ row.description }}</p>
-            <p v-if="quietNote(row)" class="mt-1.5 text-sm italic text-mute">{{ quietNote(row) }}</p>
-            <div class="mt-3 flex items-baseline gap-5">
-              <MonoLabel v-if="added[row.id]" dash>Added</MonoLabel>
-              <ActionLabel v-else accent :disabled="busy[row.id]" @click="add(row)">
-                {{ busy[row.id] ? 'Adding…' : 'Add' }}
-              </ActionLabel>
-              <button v-if="!added[row.id]" class="disc-dismiss mono-button" @click="dismiss(row)">&mdash; Dismiss</button>
-            </div>
-          </li>
-        </TransitionGroup>
+      <p v-if="loading" class="py-10 text-sm text-mute">Loading…</p>
+      <div v-else-if="rows.length === 0" class="juice-card px-6 py-12 text-center">
+        <p class="font-reading text-base font-light text-mute">
+          Nothing new yet — the crawl visits your sources' blogrolls a few times a day.
+        </p>
+        <ActionLabel class="mt-5" :disabled="refreshing" @click="lookNow">
+          {{ refreshing ? 'Looking…' : 'Look now' }}
+        </ActionLabel>
       </div>
+
+      <TransitionGroup v-else tag="ul" name="disc" class="space-y-3">
+        <li v-for="row in rows" :key="row.id" class="juice-card p-5 transition-colors hover:border-rule-strong">
+          <div class="flex items-baseline justify-between gap-4">
+            <a
+              v-if="row.siteUrl || row.feedUrl"
+              :href="row.siteUrl || row.feedUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="min-w-0 font-reading text-lg font-medium text-ink transition-colors hover:text-accent-ink focus-visible:outline focus-visible:outline-1"
+            >{{ row.title }}</a>
+            <span v-else class="min-w-0 font-reading text-lg font-medium text-ink">{{ row.title }}</span>
+            <MonoLabel class="shrink-0">{{ row.siteHost }}</MonoLabel>
+          </div>
+          <p class="mt-1.5"><MonoLabel dash>{{ viaLine(row) }}</MonoLabel></p>
+          <p v-if="row.description" class="description mt-2.5 font-reading text-sm font-light leading-relaxed text-mute">{{ row.description }}</p>
+          <p v-if="quietNote(row)" class="mt-1.5 text-xs text-faint">{{ quietNote(row) }}</p>
+          <div class="mt-4 flex items-center gap-4 border-t border-rule pt-3.5">
+            <MonoLabel v-if="added[row.id]" dash accent>Added</MonoLabel>
+            <ActionLabel v-else accent :disabled="busy[row.id]" @click="add(row)">
+              {{ busy[row.id] ? 'Adding…' : 'Add' }}
+            </ActionLabel>
+            <button v-if="!added[row.id]" type="button" class="disc-dismiss mono-button" @click="dismiss(row)">Dismiss</button>
+          </div>
+        </li>
+      </TransitionGroup>
     </div>
   </main>
 </template>
@@ -66,13 +73,14 @@ interface DiscoverRow {
 }
 
 const { showSuccess, showError } = useToast()
+const sidebar = typeof useSidebar === 'function' ? useSidebar() : null
+function toggleSidebar() {
+  sidebar?.toggleSidebar()
+}
 
 const rows = ref<DiscoverRow[]>([])
 const loading = ref(true)
 const refreshing = ref(false)
-// Plain objects, not Sets — Vue tracks them and vue3-jest's downlevel
-// target makes Set spreads hazardous (see highlights.vue). Busy state is
-// per-row so a slow add never blocks adding the next candidate.
 const busy = ref<Record<number, boolean>>({})
 const added = ref<Record<number, boolean>>({})
 
@@ -108,7 +116,7 @@ async function add(row: DiscoverRow) {
   try {
     const res = await $fetch<{ feed: { title: string }; articlesAdded: number }>(
       `/api/discover/${row.id}/subscribe`,
-      { method: 'POST' }
+      { method: 'POST' },
     )
     added.value = { ...added.value, [row.id]: true }
     showSuccess(`Added ${res.feed.title}${res.articlesAdded ? ` — ${res.articlesAdded} articles` : ''}`)
@@ -156,7 +164,6 @@ onMounted(() => load())
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-/* Dismiss is `.mono-button` (assets/css/main.css). */
 .disc-leave-active { transition: opacity 0.15s ease; }
 .disc-leave-to { opacity: 0; }
 </style>

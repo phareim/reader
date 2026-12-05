@@ -14,32 +14,29 @@ export default defineNuxtConfig({
   // inlining the global CSS (Tailwind + Tufte + main.css) into the SSR HTML.
   features: { inlineStyles: true },
 
-  // Tufte base layer first (fonts + tokens + dark palette), then the app's
-  // own main.css can override on top.
-  css: ['~/assets/css/tufte.css', '~/assets/css/main.css'],
+  // Juice design system tokens + shell first, then app prose/utility overrides.
+  css: ['~/assets/css/juice.css', '~/assets/css/main.css'],
 
   app: {
     head: {
       title: 'The Reader',
-      // Tufte Viz tactile paper layer: <html> opts in, <body> is the desk.
-      // Drop `tufte-tactile` here and the whole app falls back to flat paper.
-      htmlAttrs: { class: 'tufte-tactile' },
-      bodyAttrs: { class: 'tufte-desk' },
+      htmlAttrs: { lang: 'en' },
       meta: [
         { name: 'description', content: 'A calm reading room' },
         // viewport-fit=cover is required for env(safe-area-inset-*) to resolve
-        // to non-zero on notched iPhones — the BottomBar relies on it.
+        // to non-zero on notched iPhones — the mobile BottomBar relies on it.
         { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' },
-        // The desk, not the paper — the tactile layer's page ground.
-        { name: 'theme-color', content: '#ded7ca', media: '(prefers-color-scheme: light)' },
-        { name: 'theme-color', content: '#171612', media: '(prefers-color-scheme: dark)' },
+        { name: 'theme-color', content: '#0c0b0d' },
       ],
       link: [
         { rel: 'icon', type: 'image/png', href: '/favicon.png' },
         { rel: 'apple-touch-icon', sizes: '180x180', href: '/apple-touch-icon.png' },
-        // Body face on every page: start it with the HTML instead of after
-        // the CSS that names it.
-        { rel: 'preload', href: '/tufte/fonts/et-book-roman.woff', as: 'font', type: 'font/woff', crossorigin: '' },
+        { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
+        { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
+        {
+          rel: 'stylesheet',
+          href: 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Roboto:ital,wght@0,300;0,400;0,500;1,300&display=swap',
+        },
       ]
     }
   },
@@ -51,11 +48,6 @@ export default defineNuxtConfig({
 
   nitro: {
     preset: 'cloudflare-module',
-    // The ET Book files never change; without this they were revalidated
-    // (a 304 round trip per face) on every page load.
-    publicAssets: [
-      { baseURL: '/tufte/fonts', dir: 'public/tufte/fonts', maxAge: 60 * 60 * 24 * 365 }
-    ]
   },
 
   runtimeConfig: {
@@ -95,8 +87,8 @@ export default defineNuxtConfig({
       name: 'The Reader',
       short_name: 'Reader',
       description: 'A calm reading room',
-      theme_color: '#fbf9f4',
-      background_color: '#fbf9f4',
+      theme_color: '#0c0b0d',
+      background_color: '#0c0b0d',
       icons: [
         {
           src: 'pwa-192x192.png',
@@ -129,7 +121,7 @@ export default defineNuxtConfig({
       additionalManifestEntries: [
         { url: '/', revision: buildRevision }
       ],
-      globPatterns: ['**/*.{js,css,html,png,svg,ico,woff}'],
+      globPatterns: ['**/*.{js,css,html,png,svg,ico}'],
       // Workbox tests urlPattern regexes against the FULL request URL
       // (https://…), so path-anchored /^\/api\/…/ patterns never match.
       runtimeCaching: [

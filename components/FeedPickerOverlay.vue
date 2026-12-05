@@ -1,22 +1,28 @@
 <template>
   <Teleport to="body">
-    <div class="tufte-sheet fixed inset-0 z-50 overflow-y-auto bg-paper" role="dialog" aria-modal="true" aria-label="Choose a feed">
-      <div class="mx-auto max-w-measure px-5 py-6">
+    <div
+      class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/75 px-4 py-8 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Choose a feed"
+      @click.self="emit('close')"
+    >
+      <div class="juice-card w-full max-w-lg p-6 shadow-2xl">
         <header class="flex items-baseline justify-between gap-3">
-          <MonoLabel dash>Feeds found</MonoLabel>
+          <MonoLabel dash class="text-ink">Feeds found</MonoLabel>
           <MonoLabel>{{ feeds.length }}</MonoLabel>
         </header>
-        <HairlineRule class="mt-3 mb-2" />
-        <p class="text-mute">{{ sourceHost }} offers more than one feed — pick the ones you want.</p>
+        <HairlineRule class="mt-3 mb-3" />
+        <p class="text-sm text-mute">{{ sourceHost }} offers more than one feed — pick the ones you want.</p>
 
-        <ul class="mt-4">
-          <li v-for="feed in feeds" :key="feed.url" class="feed-option border-b border-rule py-3 last:border-0">
+        <ul class="mt-4 divide-y divide-rule">
+          <li v-for="feed in feeds" :key="feed.url" class="feed-option py-3.5">
             <div class="flex items-center justify-between gap-3">
               <div class="min-w-0">
-                <div class="truncate text-lg text-ink">{{ feed.title }}</div>
+                <div class="truncate font-reading text-base font-medium text-ink">{{ feed.title }}</div>
                 <div class="feed-url truncate">{{ feed.url }}</div>
               </div>
-              <MonoLabel v-if="isAdded(feed)" class="shrink-0">&mdash;&nbsp;Added</MonoLabel>
+              <MonoLabel v-if="isAdded(feed)" dash accent class="shrink-0">Added</MonoLabel>
               <ActionLabel
                 v-else
                 accent
@@ -28,7 +34,7 @@
           </li>
         </ul>
 
-        <HairlineRule class="mt-8" />
+        <HairlineRule class="mt-6" />
         <div class="mt-4 flex justify-end">
           <ActionLabel @click="emit('close')">{{ addedUrls.length ? 'Done' : 'Cancel' }}</ActionLabel>
         </div>
@@ -72,9 +78,9 @@ onUnmounted(() => window.removeEventListener('keydown', onWindowKey))
 
 <style scoped>
 .feed-url {
-  font-family: 'SF Mono', ui-monospace, Menlo, monospace;
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-byline);
+  margin-top: 2px;
 }
 </style>

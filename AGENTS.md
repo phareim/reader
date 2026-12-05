@@ -4,7 +4,7 @@ Guidance for coding agents (Claude Code, Codex, OpenCode) working in this reposi
 
 ## Project Overview
 
-**The Reader** — a calm, self-hosted RSS reader built with Nuxt 4, Vue 3, and Cloudflare (Workers + D1 + R2). The entrance is a swipeable **card deck** of unread articles (one card, five verbs); supporting rooms are the **shelf** (saved articles) and **sources** (feed management). The whole surface is styled in the **Tufte Viz design system** (warm paper, ET Book serif, hairline rules, one crimson accent per screen). Deployed at `reader.phareim.no`.
+**The Reader** — a calm, self-hosted RSS reader built with Nuxt 4, Vue 3, and Cloudflare (Workers + D1 + R2). The entrance is a swipeable **card deck** (or toggleable responsive **grid**) of unread articles; supporting rooms are **Found**, **Shelf** (saved articles), **Sources**, **Highlights**, **Good reads**, **Discover**, and **Search**. Styled in the **Juice dark editorial design system** (`#0c0b0d` dark canvas, `Inter` UI + `Roboto` 300 long-form reading typography, `#d4f851` lime accent, persistent desktop sidebar + mobile drawer and bottom bar). Deployed at `reader.phareim.no`.
 
 ## Where Reader sits
 
@@ -43,7 +43,7 @@ load only when you are actually working there.
 | You are working on | Read |
 |---|---|
 | API routes, auth, D1/R2, feed sync, full-text, rigs, Discover crawl | [`server/AGENTS.md`](server/AGENTS.md) |
-| Tufte primitives, card deck, grid, styling, design system | [`components/AGENTS.md`](components/AGENTS.md) |
+| Design system, sidebar, primitives, card deck, grid, reader chrome | [`components/AGENTS.md`](components/AGENTS.md) |
 | The four rooms, the reader, keyboard shortcuts | [`pages/AGENTS.md`](pages/AGENTS.md) |
 | Pure logic: gestures, pagination, sanitization, chunking | [`utils/AGENTS.md`](utils/AGENTS.md) |
 | Sleeper-side collectors, systemd timers, candidate miners | [`scripts/AGENTS.md`](scripts/AGENTS.md) |
@@ -87,7 +87,7 @@ are in [`__tests__/AGENTS.md`](__tests__/AGENTS.md).
 ## Tech Stack
 
 - **Frontend**: Nuxt 4 (Vue 3) with auto-imported components and composables
-- **Styling**: Tailwind CSS themed by the **Tufte Viz design system** (see [`components/AGENTS.md`](components/AGENTS.md)), `@tailwindcss/typography` for reader prose
+- **Styling**: Tailwind CSS themed by `assets/css/juice.css` + `config/tufte.preset.cjs` (Juice dark `#0c0b0d` + `#d4f851` lime, `Inter` + `Roboto`), `@tailwindcss/typography` for reader prose
 - **Animation**: `motion-v` (Motion for Vue) — drag physics, springs, and flings on the card deck
 - **Backend**: Nitro server routes (REST-style API)
 - **Database**: Cloudflare D1 (binding `DB`)
@@ -154,6 +154,9 @@ NUXT_REDDIT_CLIENT_SECRET="..."
 # TypeSafe Jev interest scoring (server/utils/interest.ts) — gently boosts
 # deck ordering. Unset ⇒ scoring fails soft, articles stay unscored.
 NUXT_TYPESAFE_API_KEY="..."
+
+# Optional GitHub PAT for Worker-side GitHub stars sync (raises 60 → 5,000 req/h)
+NUXT_GITHUB_TOKEN="..."
 ```
 
 In production, `NUXT_SFL_API_URL`, `NUXT_TASTE_API_URL`, `NUXT_TTS_API_URL`, `NUXT_PERSONAL_EMAILS`, `NUXT_EMAIL_DEFAULT_ACCOUNT`, and `NUXT_X_CLIENT_ID` are set in `wrangler.toml` `[vars]` (`NUXT_REDDIT_CLIENT_ID` is there commented out, so Reddit's row is hidden); `NUXT_SFL_API_KEY`, `NUXT_TASTE_INGEST_KEY`, `NUXT_TTS_API_KEY`, `NUXT_INVITE_CODE`, `NUXT_CRON_KEY`, `NUXT_EMAIL_INGEST_KEY`, `NUXT_X_CLIENT_SECRET`, `NUXT_REDDIT_CLIENT_SECRET`, and `NUXT_TYPESAFE_API_KEY` are Worker secrets (`wrangler secret put …`).

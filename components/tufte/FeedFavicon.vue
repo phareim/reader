@@ -16,17 +16,10 @@
 import { ref, watch } from 'vue'
 import { directFaviconUrl } from '~/utils/imageProxy'
 
-/**
- * A feed's tiny favicon (Feed.favicon_url — Google S2, 32px source).
- * Quiet visual differentiation beside a feed name. Renders nothing when
- * there is no URL or the image fails to load — the text label always
- * stands on its own.
- */
 const props = withDefaults(defineProps<{
   src?: string | null
-  /** Square size in px. */
   size?: number
-}>(), { size: 12 })
+}>(), { size: 14 })
 
 const failed = ref(false)
 watch(() => props.src, () => { failed.value = false })
@@ -37,7 +30,6 @@ watch(() => props.src, () => { failed.value = false })
   display: inline-block;
   vertical-align: -0.15em;
   flex-shrink: 0;
-  /* Sit calmly on the paper, matching the card images' muted saturation */
-  filter: saturate(.85);
+  border-radius: 3px;
 }
 </style>

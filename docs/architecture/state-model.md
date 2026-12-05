@@ -7,17 +7,18 @@ How Reader holds state on the client (Nuxt `useState` composables) and on the se
 
 This app uses Nuxt's `useState` for global state management instead of Pinia/Vuex. Current composables:
 
-- **`useArticles()`**: Article list, `unreadArticles` computed, `fetchArticles`, `markAsRead`, `markAllAsRead`; plus grid pagination — `total` / `hasMore` / `loadingMore` state and `loadMoreArticles()` (appends the next page of the last list query with the still-matching-count offset from `utils/grid.ts`; the saved-articles path resets `lastQuery`/`hasMore` so the shelf is never paginated)
-- **`useViewMode()`**: The deck ↔ grid preference for the reading entrance — `viewMode` (`'deck' | 'grid'`, one global choice for all deck contexts) + `setViewMode`. Persisted in `localStorage['reader:viewMode']`; SSR always sees `'deck'`, so mode-dependent UI must render inside `<ClientOnly>` (DeckScreen does)
-- **`useTextSize()`**: Global text-size preference — `textSize` (percent, 80–130 step 10) + `increase`/`decrease`, applied as a root `html { font-size: N% }` so the whole rem-sized UI scales. Persisted in `localStorage['reader:textSize']`; `plugins/text-size.client.ts` touches the composable on every page load so the stored size applies app-wide, not just after visiting Sources (where the A− / A+ header controls live). SSR always sees 100%, so the % readout renders inside `<ClientOnly>`
-- **`useFeeds()`**: Feed list, `feedsByTag` grouping (untagged feeds group under `'__inbox__'`), add/delete/sync/tag operations
-- **`useSavedArticles()`**: Saved article IDs (a `Set` in `useState`), `saveArticle` / `unsaveArticle` / `isSaved`
-- **`useTags()`**: Tag management and counts
-- **`useGoodReads()`**: Good-read marks (a `Set` in `useState`) — `isGoodRead` / `markGoodRead` / `unmarkGoodRead` / `toggleGoodRead` (optimistic, revert on error), `seedGoodRead(id, marked)` (the article page seeds one id from its own `isGoodRead` field, no list fetch), `fetchGoodReadIds`
-- **`useElevate()`**: `elevate(articleId)` → `{ ideaId, existing }` and `unElevate(articleId, ideaId?, existing?)` — thin client for the elevate endpoints
-- **`useHighlights()`**: `fetchHighlights(articleId)`, `createHighlight(articleId, { quote, note, startOffset, endOffset })`, `deleteHighlight(id)` — thin client for the highlight endpoints (see [`integrations.md`](integrations.md))
-- **`useToast()`**: Success/error toasts with auto-dismiss (rendered by `AppToast.vue`)
-- **`useAuth()`**: Session state, sign-in/out
+- **`useArticles()`**: Article list, `unreadArticles` computed, `fetchArticles`, `markAsRead` (optimistic + local unread badge adjustment), `markReadLocally`, `markAllAsRead`, `warmArticle` (5-entry LRU), `loadArticle`; plus grid pagination (`total` / `hasMore` / `loadingMore` / `loadMoreArticles()`).
+- **`useViewMode()`**: The deck ↔ grid preference for the reading entrance — `viewMode` (`'deck' | 'grid'`) + `setViewMode`, persisted in `localStorage['reader:viewMode']`.
+- **`useTextSize()`**: Global root text-size preference (`80%`–`130%` step 10), persisted in `localStorage['reader:textSize']`.
+- **`useReadingComfort()`**: Article prose size (`16px` / `17.5px` / `19.5px`) and column measure (`580px` / `660px`), persisted in `localStorage`, controlled from the reader's `Aa` popover (`plugins/text-size.client.ts` hydrates both on load).
+- **`useFeeds()`**: Feed list, `feedsByTag` grouping (`'__inbox__'` for untagged feeds), `ensureFeeds()` (cached per session), `adjustUnreadCount()`, `resetFeeds()`, add/delete/sync (paged ≤15 RSS feeds per Worker call)/tag/half-life operations.
+- **`useSavedArticles()`**: Saved article IDs (`Set`), `ensureSavedArticleIds`, `saveArticle` / `unsaveArticle` / `isSaved` / `resetSavedArticles`.
+- **`useGoodReads()`**: Good-read marks (`Set`) — `isGoodRead` / `toggleGoodRead` / `seedGoodRead` / `resetGoodReads`.
+- **`useElevate()`**: `elevate(articleId)` → `{ ideaId, existing }` and `unElevate(articleId, ideaId?, existing?)`.
+- **`useHighlights()`**: `fetchHighlights`, `createHighlight`, `deleteHighlight`.
+- **`useSidebar()`** / **`useCommandPalette()`**: Shared drawer toggle and command-palette open state.
+- **`useToast()`**: Success/error toasts rendered by `AppToast.vue`.
+- **`useAuth()`**: Session state, sign-in/up/out (sign-out resets per-user client caches).
 
 Each composable returns reactive state and methods. State is shared across all components that call the same composable. (The old `useKeyboardShortcuts`, `useDeckGesture`, and `useSavedArticlesByTag` composables were deleted in the 2026-06 rebuild — keyboard handling now lives in the pages that own it, and drag physics lives in `motion-v` inside `CardStack`.)
 

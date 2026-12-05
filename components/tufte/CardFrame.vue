@@ -1,5 +1,5 @@
 <template>
-  <div class="card-frame tufte-sheet border border-rule-strong bg-paper-raised overflow-hidden">
+  <div class="card-frame juice-card overflow-hidden">
     <slot />
   </div>
 </template>

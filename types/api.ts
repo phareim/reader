@@ -3,8 +3,7 @@
  * Used by both the Nuxt server and MCP server
  */
 
-import type { Feed, Article, ArticlesResponse } from './index'
-export type { Feed, Article, ArticlesResponse }
+import type { Feed } from './index'
 
 export interface FeedsResponse {
   feeds: Feed[]

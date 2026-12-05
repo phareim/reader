@@ -1,51 +1,19 @@
 # Cloudflare D1 Schema
 
-This directory contains SQL files for the Cloudflare D1 schema.
+This directory contains the canonical D1 schema (`d1-schema.sql`) and numbered migrations (`migrations/NNN-*.sql`).
 
-## Files
+## Schema Workflow
 
-### 1. `d1-schema.sql`
-Creates all tables, indexes, and triggers in D1.
+- **Production updates** ship via numbered files in `database/migrations/` (applied automatically by `.github/workflows/deploy.yml` before `wrangler deploy`). Never run `d1-schema.sql` against the live remote database.
+- **Fresh installs / local dev**: mirror every migration into `database/d1-schema.sql`, and verify with `wrangler d1 migrations apply reader-service --local` or `sqlite3 :memory: < database/d1-schema.sql`.
+- **Timestamps**: `Feed.updated_at` and `User.updated_at` are updated inline in SQL (`SET ..., updated_at = CURRENT_TIMESTAMP`); the old `BEFORE UPDATE` recursive triggers were removed in migration `022-perf-indexes-and-drop-triggers.sql`.
 
-**Run this** using Wrangler:
-1. Create the D1 database in Cloudflare
-2. Apply the schema:
-   ```bash
-   wrangler d1 execute <db-name> --file=database/d1-schema.sql
-   ```
+## Key Tables
 
-### Data Migration
-If you need to migrate data from another source, write a one-off script that inserts into D1 and uploads article content to R2.
-
-## Migration Order
-
-Follow this exact order:
-
-1. ✅ Create the D1 database
-2. ✅ Run `database/d1-schema.sql`
-3. ✅ Verify data via Wrangler or D1 dashboard
-
-## What Gets Created
-
-### Tables
-- `User` - Application users
-- `Feed` - RSS feed subscriptions
-- `Article` - Article metadata (content stored in R2)
-- `Tag` - User-created tags
-- `SavedArticle` - Saved articles for later reading (notes stored in R2)
-- `FeedTag` - Many-to-many: Feeds ↔ Tags
-- `SavedArticleTag` - Many-to-many: Saved Articles ↔ Tags
-
-### Indexes
-All performance indexes from the SQL schema are recreated for optimal query performance.
-
-## Rollback
-
-If something goes wrong:
-
-1. Keep your source database intact (don't delete it)
-2. You can drop all D1 tables and start over
-3. Ensure you also clean up any R2 objects created for article content
-
-## Support
-See the migration plan at: `.claude/plans/dazzling-percolating-puddle.md`
+- `User`, `session`, `auth_attempt` — accounts, shared `.phareim.no` SSO sessions, auth rate limiting
+- `Feed`, `Tag`, `FeedTag` — subscriptions, per-feed deck half-life, tags
+- `Article`, `ArticleFts` — article metadata, R2 `content_key`, FTS5 full-text index
+- `SavedArticle`, `SavedArticleTag` — Shelf items and tags
+- `Highlight`, `GoodRead` — highlighted passages/notes and starred reads
+- `LinkedSource` — X / Reddit / HN / GitHub Found integrations
+- `DiscoverCandidate`, `DiscoverEdge`, `DiscoverCrawl` — blogroll-graph recommendations

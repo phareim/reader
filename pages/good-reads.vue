@@ -1,37 +1,48 @@
 <template>
-  <main class="fixed inset-0 overflow-y-auto overscroll-none">
-    <div class="mx-auto max-w-measure px-3 pt-4 pb-20 sm:px-5 sm:pt-6">
-      <div class="tufte-sheet room-sheet px-5 py-6">
-        <header class="flex items-baseline justify-between">
-          <MonoLabel dash>Good reads</MonoLabel>
-          <MonoLabel>{{ articles.length }} starred</MonoLabel>
-        </header>
-        <HairlineRule class="mt-3" />
+  <header class="topbar">
+    <div class="topbar-left">
+      <button class="mobile-menu-btn" type="button" aria-label="Toggle navigation" @click="toggleSidebar">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="4" y1="7" x2="20" y2="7" />
+          <line x1="4" y1="12" x2="20" y2="12" />
+          <line x1="4" y1="17" x2="20" y2="17" />
+        </svg>
+      </button>
+      <MonoLabel dash class="topbar-title text-ink">Good reads</MonoLabel>
+      <span class="topbar-meta">· {{ articles.length }} starred</span>
+    </div>
+  </header>
 
-        <p v-if="loading" class="mt-8 italic text-mute">Loading…</p>
-        <p v-else-if="articles.length === 0" class="mt-8 italic text-mute">
+  <main class="room-scroll">
+    <div class="room-shell">
+      <p v-if="loading" class="py-10 text-sm text-mute">Loading…</p>
+      <div v-else-if="articles.length === 0" class="juice-card px-6 py-12 text-center">
+        <p class="font-reading text-base font-light text-mute">
           Nothing starred yet — mark a good read at the end of an article.
         </p>
-
-        <ul v-else>
-          <li v-for="a in articles" :key="a.id" class="border-b border-rule py-4">
-            <NuxtLink :to="`/article/${a.id}`" class="block">
-              <div class="flex items-baseline justify-between gap-4">
-                <MonoLabel dash>{{ a.feedTitle }}</MonoLabel>
-                <MonoLabel>{{ a.goodReadAt ? formatRelativeDate(a.goodReadAt) : '' }}</MonoLabel>
-              </div>
-              <h2 class="mt-1 text-xl leading-snug text-ink">{{ a.title }}</h2>
-              <p class="mt-1 text-sm text-mute">{{ excerpt(a.summary, 140) }}</p>
-            </NuxtLink>
-            <div class="mt-3 flex justify-end">
-              <button
-                class="gr-remove mono-button mono-button--danger"
-                @click="remove(a.id)"
-              >&mdash; Remove</button>
-            </div>
-          </li>
-        </ul>
       </div>
+
+      <ul v-else class="space-y-3">
+        <li v-for="a in articles" :key="a.id" class="juice-card p-5 transition-colors hover:border-rule-strong">
+          <NuxtLink :to="`/article/${a.id}`" class="block">
+            <div class="flex items-center justify-between gap-4">
+              <MonoLabel dash class="text-ink">{{ a.feedTitle }}</MonoLabel>
+              <MonoLabel>{{ a.goodReadAt ? formatRelativeDate(a.goodReadAt) : '' }}</MonoLabel>
+            </div>
+            <h2 class="mt-2 font-reading text-[19px] font-medium leading-snug tracking-[-0.015em] text-ink">{{ a.title }}</h2>
+            <p v-if="excerpt(a.summary, 150)" class="mt-1.5 font-reading text-sm font-light leading-relaxed text-mute">
+              {{ excerpt(a.summary, 150) }}
+            </p>
+          </NuxtLink>
+          <div class="mt-3.5 flex justify-end border-t border-rule pt-3">
+            <button
+              type="button"
+              class="gr-remove mono-button mono-button--danger"
+              @click="remove(a.id)"
+            >Remove</button>
+          </div>
+        </li>
+      </ul>
     </div>
   </main>
 </template>
@@ -52,6 +63,10 @@ interface GoodReadRow {
 
 const { unmarkGoodRead } = useGoodReads()
 const { showError, showSuccess } = useToast()
+const sidebar = typeof useSidebar === 'function' ? useSidebar() : null
+function toggleSidebar() {
+  sidebar?.toggleSidebar()
+}
 
 const articles = ref<GoodReadRow[]>([])
 const loading = ref(true)
@@ -80,4 +95,3 @@ async function remove(id: number) {
 
 onMounted(() => load())
 </script>
-

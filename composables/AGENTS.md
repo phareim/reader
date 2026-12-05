@@ -4,32 +4,31 @@ Two kinds live here, and the difference matters.
 
 ## Global state (`useState`)
 
-Shared across every component that calls them — the app's state layer. These are
-documented in [`../docs/architecture/state-model.md`](../docs/architecture/state-model.md):
-`useArticles`, `useFeeds`, `useSavedArticles`, `useGoodReads`, `useHighlights`,
-`useTags`, `useElevate`, `useToast`, `useAuth`, `useViewMode`, `useTextSize`,
-`useHaptics`.
+Shared across every component that calls them — the app's state layer (documented in [`../docs/architecture/state-model.md`](../docs/architecture/state-model.md)):
 
-Rule: when using `useState` with a `Set`, always **replace** the Set rather than
-mutating it — Vue's reactivity doesn't track Set mutations.
+- `useArticles` — article list, `unreadArticles`, `fetchArticles`, `loadMoreArticles`, `markAsRead` (optimistic + local unread count adjustment), `markReadLocally`, `markAllAsRead`, `prefetchArticle`, `warmArticle` (LRU-capped to 5 entries), `loadArticle`, `clearArticles`
+- `useFeeds` — feed list, `feedsByTag`, `ensureFeeds()` (cached per session), `adjustUnreadCount(feedId, delta)`, `resetFeeds()`, `addFeed`, `smartAddFeed`, `deleteFeed`, `refreshFeed`, `syncAll` (paged ≤15 RSS feeds per Worker call), `updateFeedTags`, `updateFeedHalfLife`
+- `useSavedArticles` — saved article IDs (`Set`), `ensureSavedArticleIds`, `saveArticle`, `unsaveArticle`, `toggleSave`, `resetSavedArticles`
+- `useGoodReads` — good-read marks (`Set`), `seedGoodRead`, `toggleGoodRead`, `resetGoodReads`
+- `useHighlights` — highlight API client (`fetchHighlights`, `createHighlight`, `deleteHighlight`)
+- `useElevate` — SFL elevate API client (`elevate`, `unElevate`)
+- `useToast` — global status/error toasts rendered by `AppToast.vue`
+- `useAuth` — session state, `signIn`, `signUp`, `signOut` (resets per-user client caches)
+- `useViewMode` — deck vs grid preference (`localStorage['reader:viewMode']`)
+- `useTextSize` — global root `font-size` scaling (`80%`–`130%`, `localStorage['reader:textSize']`)
+- `useReadingComfort` — article prose size (`16px` / `17.5px` / `19.5px`) and column width (`580px` / `660px`), persisted in `localStorage`, driving `--prose-size` and `--measure` from the `Aa` popover
+- `useSidebar` — mobile workspace sidebar drawer toggle
+- `useCommandPalette` — shared open/close state for `CommandPalette.vue` (driven by `⌘K`/`Ctrl+Shift+P` and the sidebar `Search` button)
+- `useHaptics` — iOS haptic tap helper
+
+Rule: when using `useState` with a `Set`, always **replace** the Set rather than mutating it — Vue's reactivity doesn't track Set mutations.
 
 ## Per-instance surfaces (plain refs)
 
-Created and torn down with one component, holding no global state. These exist so a
-page that owns several independent surfaces stays readable — the page keeps the
-wiring (which surface may act, and what happens after), each composable keeps its own
-mechanics. All three are used by `pages/article/[id].vue`:
+Created and torn down with one component, holding no global state:
 
-- **`useArticleHighlights(articleId, articleEl)`** — the yellow pen: selection →
-  offsets → note overlay → painted `<mark>`, plus the popover and removal. Saving is
-  deliberately non-optimistic (the mark is painted only once the server returns an id).
-- **`useReadAloud({ articleEl, article })`** — the reading voice: sentence-boundary
-  chunking, one reused `<audio>` element (iOS gesture unlock), the `ttsToken`
-  invalidation counter, the CSS Custom Highlight follow-wash, and Media Session
-  wiring. **The caller must call `stopReadAloud()` on unmount.**
-- **`useReadingProgress(articleId, article)`** — keeping your place: debounced
-  server-side save of the scroll fraction, flush on hide/unmount, restore on re-entry.
-  The caller owns the listeners.
-
-These are **not** auto-shared: calling one twice gives two independent instances.
-Reach for this shape when logic belongs to a mounted surface, not to the app.
+- **`useArticleHighlights(articleId, articleEl)`** — selection → offsets → note overlay → painted `<mark class="hl">`, inline note cards, popover, and removal. Accepts optional preloaded highlights from `GET /api/articles/:id`.
+- **`useReadAloud({ articleEl, article })`** — sentence-boundary chunking, one reused `<audio>` element, `playbackRate` (`1.0×` / `1.25×` / `1.5×` / `1.75×`, persisted in `localStorage['reader:ttsRate']`), `ttsToken` invalidation, CSS Custom Highlight wash, and Media Session wiring. **Caller must call `stopReadAloud()` on unmount.**
+- **`useReadingProgress(articleId, article)`** — debounced server-side scroll fraction save, flush on hide/unmount, restore on re-entry.
+- **`useUndoTimer(timeoutMs?)`** — shared timed undo visibility state used by `CardStack`, `ArticleGrid`, and `pages/shelf.vue`.
+- **`useArticleSearch(query, opts?)`** — 250ms debounced, sequence-guarded full-text search against `GET /api/search`.

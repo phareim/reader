@@ -1,17 +1,16 @@
 <template>
   <nav
     v-if="visible"
-    class="desk-bar fixed bottom-0 inset-x-0 z-40 border-t border-rule bg-paper"
+    class="mobile-bottom-bar fixed bottom-0 inset-x-0 z-40 border-t border-rule"
     style="padding-bottom: env(safe-area-inset-bottom);"
   >
-    <div class="mx-auto max-w-measure flex">
+    <div class="mx-auto flex max-w-measure">
       <NuxtLink
         v-for="room in rooms"
         :key="room.path"
         :to="room.path"
-        class="flex-1 py-3.5 text-center font-mono uppercase focus-visible:outline focus-visible:outline-1"
-        style="font-size: 10px; letter-spacing: 0.16em;"
-        :class="isActive(room.path) ? 'text-accent-ink' : 'text-mute'"
+        class="bottom-tab flex-1 py-3 text-center font-sans font-medium transition-colors focus-visible:outline focus-visible:outline-1"
+        :class="isActive(room.path) ? 'text-accent-ink' : 'text-mute hover:text-ink'"
         :aria-current="isActive(room.path) ? 'page' : undefined"
       >{{ room.label }}</NuxtLink>
     </div>
@@ -23,10 +22,6 @@ const route = useRoute()
 const { feeds } = useFeeds()
 const { loggedIn, checked } = useAuth()
 
-// Found is a push-only feed populated by Petter's collectors — an account
-// without a kind='found' feed would only ever see an empty room, so the
-// tab appears only when the feed exists (or while standing in the room,
-// so the bar never yanks the active tab away mid-visit).
 const hasFoundFeed = computed(
   () => feeds.value.some((f: any) => f.kind === 'found') || route.name === 'found'
 )
@@ -38,9 +33,6 @@ const rooms = computed(() => [
   { path: '/sources', label: 'Sources' },
 ])
 
-// Hidden on the article page and login, and for definitely-signed-out
-// visitors (checked && !loggedIn) — every room behind the tabs needs a
-// session anyway; the deck's doorstep state offers the sign-in.
 const visible = computed(
   () => route.name !== 'article-id' && route.name !== 'login' && (loggedIn.value || !checked.value)
 )
@@ -53,3 +45,21 @@ function isActive(path: string) {
   return route.path.startsWith(path)
 }
 </script>
+
+<style scoped>
+.mobile-bottom-bar {
+  background: rgba(13, 13, 14, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+.bottom-tab {
+  font-size: 12px;
+  letter-spacing: -0.01em;
+}
+/* Desktop shows the persistent 232px WorkspaceSidebar instead. */
+@media (min-width: 961px) {
+  .mobile-bottom-bar {
+    display: none;
+  }
+}
+</style>

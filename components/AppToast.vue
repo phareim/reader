@@ -1,16 +1,4 @@
 <template>
-  <!--
-    Every failure in the app reports through here ("Sync failed", "Save
-    failed", "Undo could not reach the server"). Without a live region a
-    screen reader never hears any of it — the toast appears and leaves again
-    in silence.
-
-    The region is a separate always-mounted element rather than a role on the
-    toast itself: a live region that is inserted at the same moment as its
-    text is announced unreliably. This one is in the DOM from first paint, so
-    the message lands in an already-observed node. Errors interrupt (assertive),
-    successes wait their turn (polite).
-  -->
   <div class="sr-only" role="status" aria-live="polite">{{ success || '' }}</div>
   <div class="sr-only" role="alert" aria-live="assertive">{{ error || '' }}</div>
 
@@ -18,11 +6,11 @@
     <div
       v-if="success || error"
       aria-hidden="true"
-      class="tufte-sheet fixed left-1/2 -translate-x-1/2 z-50 border bg-paper-raised px-4 py-2"
-      :class="error ? 'border-accent' : 'border-rule-strong'"
-      style="bottom: calc(4.5rem + env(safe-area-inset-bottom));"
+      class="toast-pill fixed left-1/2 z-50 -translate-x-1/2"
+      :class="error ? 'toast-pill--error' : ''"
     >
-      <MonoLabel :accent="!!error" dash>{{ success || error }}</MonoLabel>
+      <span class="lime-dot" :style="error ? { background: 'var(--danger)' } : undefined" />
+      <span>{{ success || error }}</span>
     </div>
   </Transition>
 </template>
@@ -32,6 +20,30 @@ const { success, error } = useToast()
 </script>
 
 <style scoped>
+.toast-pill {
+  bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 15px;
+  border-radius: 10px;
+  background: var(--bg-pill);
+  border: 1px solid var(--rule-segment);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-primary);
+  white-space: nowrap;
+}
+.toast-pill--error {
+  border-color: rgba(240, 117, 117, 0.45);
+}
+@media (min-width: 961px) {
+  .toast-pill {
+    left: calc(50% + 116px);
+    bottom: 24px;
+  }
+}
 .toast-enter-active, .toast-leave-active { transition: opacity .2s ease, transform .2s ease; }
 .toast-enter-from, .toast-leave-to { opacity: 0; transform: translate(-50%, 6px); }
 </style>

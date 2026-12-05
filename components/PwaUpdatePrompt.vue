@@ -19,47 +19,48 @@ const update = async () => {
   <Transition name="slide-up">
     <div
       v-if="needRefresh"
-      class="fixed bottom-4 left-4 right-4 md:left-auto md:right-4 md:max-w-md z-50 font-serif text-ink"
+      class="fixed bottom-4 left-4 right-4 z-50 md:left-auto md:right-5 md:max-w-sm"
     >
-      <CardFrame class="p-4">
-        <div class="flex items-start justify-between gap-3.5">
-          <div class="flex-1 min-w-0">
-            <MonoLabel>Update</MonoLabel>
-            <p class="text-[14px] text-ink leading-[1.55] mt-1">
-              A new version of The Reader is available.
+      <div class="pwa-card p-4">
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0 flex-1">
+            <MonoLabel dash accent>Update available</MonoLabel>
+            <p class="mt-1.5 text-sm leading-relaxed text-ink">
+              A new version of The Reader is ready.
             </p>
           </div>
           <button
             type="button"
-            @click="close"
-            class="flex-shrink-0 text-mute hover:text-ink transition-colors"
+            class="action-btn icon-only"
             aria-label="Close"
+            @click="close"
           >
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M6 18L18 6M6 6l12 12" />
+            <svg class="ico" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
         </div>
-        <div class="mt-3.5 flex items-center gap-3.5">
+        <div class="mt-3.5 flex items-center gap-2.5">
           <ActionLabel accent @click="update">Reload</ActionLabel>
           <ActionLabel @click="close">Later</ActionLabel>
         </div>
-      </CardFrame>
+      </div>
     </div>
   </Transition>
 </template>
 
 <style scoped>
+.pwa-card {
+  background: var(--bg-pill);
+  border: 1px solid var(--rule-segment);
+  border-radius: 14px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+}
 .slide-up-enter-active,
 .slide-up-leave-active {
-  transition: all 0.3s ease;
+  transition: all 0.25s ease;
 }
-
-.slide-up-enter-from {
-  transform: translateY(100%);
-  opacity: 0;
-}
-
+.slide-up-enter-from,
 .slide-up-leave-to {
   transform: translateY(100%);
   opacity: 0;

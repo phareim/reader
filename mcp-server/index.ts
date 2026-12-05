@@ -14,9 +14,9 @@ import {
   ListToolsRequestSchema,
   type Tool
 } from '@modelcontextprotocol/sdk/types.js'
+import type { ArticlesResponse } from '../types/index.js'
 import type {
   FeedsResponse,
-  ArticlesResponse,
   SavedArticlesResponse,
   SaveArticleResponse,
   UnsaveArticleResponse,
