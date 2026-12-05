@@ -1,4 +1,4 @@
-import { getSessionUser } from '~/server/utils/session'
+import { requireSessionUser } from '~/server/utils/auth'
 import {
   getLinkedSource,
   deleteLinkedSource,
@@ -15,10 +15,7 @@ import { revokeRedditToken } from '~/server/utils/redditOauth'
  * Found articles stay; only future syncs stop.
  */
 export default defineEventHandler(async (event) => {
-  const user = await getSessionUser(event)
-  if (!user) {
-    throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
-  }
+  const user = await requireSessionUser(event)
 
   const source = getRouterParam(event, 'source') as SourceKey
   if (!SOURCE_KEYS.includes(source)) {

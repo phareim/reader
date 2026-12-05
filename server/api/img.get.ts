@@ -1,21 +1,23 @@
 import { hasValidSession } from '~/server/utils/session'
+import { parseSafeOutboundUrl, readBytesLimited, safeFetch } from '~/server/utils/safeUrl'
 import { PROXY_WIDTHS } from '~/utils/imageProxy'
 
 /**
  * GET /api/img?w=<width>&u=<remote image url>
  *
- * Width-capped WebP copies of remote article images, via the Worker's
+ * Width-capped WebP copies of remote raster article images, via the Worker's
  * Cloudflare Images binding (`IMAGES` in wrangler.toml). Clients build these
  * URLs with utils/imageProxy.ts.
  *
- * - Results land in the edge cache (Cache API) and the browser cache for a
- *   year; a cache hit skips auth, upstream, and the transform.
- * - Small images pass through untouched: they cost nothing to serve as-is and
- *   would only burn the free tier's 5,000 unique transformations a month.
- * - Anything that goes wrong (upstream blocks the Worker, not an image, the
- *   transformation quota is spent) falls back to the original: a redirect when
- *   we have no bytes, the untouched bytes when we do. Images never break
- *   because of the proxy.
+ * Security invariants:
+ * - Requires a valid session BEFORE returning cached or fetched responses.
+ * - Rejects SVG (415) and non-raster MIME types so untrusted markup can never
+ *   execute in reader.phareim.no's origin.
+ * - Emits sandbox CSP + nosniff + same-site CORP on every proxied response.
+ * - Enforces streaming byte cap (handles chunked responses without Content-Length)
+ *   and validates redirect hops against private hosts.
+ * - Never emits a 302 fallback for top-level document navigations (prevents
+ *   open redirect abuse while keeping <img> fallbacks resilient).
  */
 
 const PASSTHROUGH_BYTES = 150 * 1024
@@ -23,22 +25,39 @@ const MAX_UPSTREAM_BYTES = 25 * 1024 * 1024
 const UPSTREAM_TIMEOUT_MS = 10_000
 const YEAR = 60 * 60 * 24 * 365
 
+const ALLOWED_RASTER_MIME = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'image/avif',
+  'image/gif',
+])
+
+const IMAGE_SECURITY_HEADERS: Record<string, string> = {
+  'content-security-policy': "default-src 'none'; sandbox",
+  'x-content-type-options': 'nosniff',
+  'cross-origin-resource-policy': 'same-site',
+}
+
 export default defineEventHandler(async (event) => {
   const query = getQuery(event)
   const src = String(query.u || '')
   const width = Number(query.w)
 
-  let upstreamUrl: URL
-  try {
-    upstreamUrl = new URL(src)
-  } catch {
-    throw createError({ statusCode: 400, statusMessage: 'Invalid image URL' })
-  }
-  if (upstreamUrl.protocol !== 'https:' && upstreamUrl.protocol !== 'http:') {
+  const upstreamUrl = parseSafeOutboundUrl(src)
+  if (!upstreamUrl) {
     throw createError({ statusCode: 400, statusMessage: 'Invalid image URL' })
   }
   if (!PROXY_WIDTHS.includes(width)) {
     throw createError({ statusCode: 400, statusMessage: 'Unsupported width' })
+  }
+
+  // Always check session before reading edge cache or hitting upstream:
+  // protects private/newsletter image URLs from unauthenticated reads while
+  // keeping upstream fetch & Cloudflare Images quota savings on cache hits.
+  if (!(await hasValidSession(event))) {
+    throw createError({ statusCode: 401, statusMessage: 'Unauthorized' })
   }
 
   const cf = event.context.cloudflare
@@ -46,52 +65,86 @@ export default defineEventHandler(async (event) => {
   const cacheKey = new Request(getRequestURL(event).toString())
 
   const hit = await cache?.match(cacheKey)
-  if (hit) return hit
-
-  // Only signed-in readers may make the Worker fetch and transform — an open
-  // proxy would spend the quota on anyone's images.
-  if (!(await hasValidSession(event))) {
-    throw createError({ statusCode: 401, statusMessage: 'Unauthorized' })
+  if (hit) {
+    const h = new Headers(hit.headers)
+    h.set('cache-control', `private, max-age=${YEAR}, immutable`)
+    return new Response(hit.body, { status: hit.status, headers: h })
   }
 
-  // Cache and return.
-  const respond = async (response: Response) => {
+  const respond = async (body: BodyInit, contentType: string, mode: string) => {
+    const baseHeaders = {
+      'content-type': contentType,
+      'x-reader-img': mode,
+      ...IMAGE_SECURITY_HEADERS,
+    }
     if (cache) {
-      const put = cache.put(cacheKey, response.clone()).catch(() => {})
+      const cacheRes = new Response(body, {
+        headers: { ...baseHeaders, 'cache-control': `public, max-age=${YEAR}, immutable` },
+      })
+      const put = cache.put(cacheKey, cacheRes).catch(() => {})
       cf?.context?.waitUntil ? cf.context.waitUntil(put) : await put
     }
-    return response
+    return new Response(body, {
+      headers: { ...baseHeaders, 'cache-control': `private, max-age=${YEAR}, immutable` },
+    })
   }
-  // The redirect fallback stays out of the edge cache: a cache hit skips the
-  // session check, so a cached 302 would redirect anyone, signed in or not, to
-  // a URL a signed-in user picked. The browser may keep it for a day.
-  const fallback = () => new Response(null, {
-    status: 302,
-    headers: { location: upstreamUrl.toString(), 'cache-control': 'private, max-age=86400' },
-  })
+
+  // Fallback redirect for broken/blocked <img> loads — never for top-level
+  // document navigations (blocks open-redirect phishing via /api/img).
+  const isDocumentNav = (getHeader(event, 'sec-fetch-dest') || '').toLowerCase() === 'document'
+  const fallback = () => {
+    if (isDocumentNav) {
+      return new Response('Image unavailable', {
+        status: 502,
+        headers: { 'cache-control': 'no-store', ...IMAGE_SECURITY_HEADERS },
+      })
+    }
+    return new Response(null, {
+      status: 302,
+      headers: {
+        location: upstreamUrl.toString(),
+        'cache-control': 'private, max-age=86400',
+        ...IMAGE_SECURITY_HEADERS,
+      },
+    })
+  }
 
   let upstream: Response
   try {
-    upstream = await fetch(upstreamUrl.toString(), {
-      headers: { accept: 'image/avif,image/webp,image/*;q=0.8' },
+    upstream = await safeFetch(upstreamUrl.toString(), {
+      headers: { accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif;q=0.8' },
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
     })
   } catch {
     return fallback()
   }
-  const type = upstream.headers.get('content-type') || ''
+
+  const rawType = (upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
+  if (rawType === 'image/svg+xml' || rawType.includes('svg')) {
+    await upstream.body?.cancel().catch(() => {})
+    return new Response('SVG images are not proxied', {
+      status: 415,
+      headers: { 'cache-control': 'no-store', ...IMAGE_SECURITY_HEADERS },
+    })
+  }
+
   const declared = Number(upstream.headers.get('content-length') || 0)
-  if (!upstream.ok || !type.startsWith('image/') || declared > MAX_UPSTREAM_BYTES) {
+  if (!upstream.ok || !ALLOWED_RASTER_MIME.has(rawType) || declared > MAX_UPSTREAM_BYTES) {
+    await upstream.body?.cancel().catch(() => {})
     return fallback()
   }
 
-  const original = await upstream.arrayBuffer()
-  let body: ArrayBuffer | ReadableStream = original
-  let contentType = type
+  const original = await readBytesLimited(upstream, MAX_UPSTREAM_BYTES)
+  if (!original) {
+    return fallback()
+  }
+
+  let body: Uint8Array | ArrayBuffer = original
+  let contentType = rawType === 'image/jpg' ? 'image/jpeg' : rawType
   let mode = 'passthrough'
 
-  // SVG is already small and scalable; GIFs may be animated.
-  const transformable = !/svg|gif/.test(type)
+  // GIFs may be animated — pass them through untouched.
+  const transformable = contentType !== 'image/gif'
   const images = cf?.env?.IMAGES
   if (images && transformable && original.byteLength > PASSTHROUGH_BYTES) {
     try {
@@ -111,11 +164,5 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  return respond(new Response(body, {
-    headers: {
-      'content-type': contentType,
-      'cache-control': `public, max-age=${YEAR}, immutable`,
-      'x-reader-img': mode,
-    },
-  }))
+  return respond(body as BodyInit, contentType, mode)
 })

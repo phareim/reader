@@ -1,4 +1,4 @@
-import { getSessionUser } from '~/server/utils/session'
+import { requireSessionUser } from '~/server/utils/auth'
 import { listLinkedSources, SOURCE_KEYS } from '~/server/utils/linkedSources'
 
 /**
@@ -9,10 +9,7 @@ import { listLinkedSources, SOURCE_KEYS } from '~/server/utils/linkedSources'
  * always available.
  */
 export default defineEventHandler(async (event) => {
-  const user = await getSessionUser(event)
-  if (!user) {
-    throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
-  }
+  const user = await requireSessionUser(event)
 
   const config = useRuntimeConfig(event)
   const availability: Record<string, boolean> = {

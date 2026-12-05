@@ -2,7 +2,7 @@ import { getD1 } from '~/server/utils/cloudflare'
 import { requireJson } from '~/server/utils/requireJson'
 import { hashPassword } from '~/server/utils/password'
 import { createSession } from '~/server/utils/session'
-import { toPublicUser } from '~/server/utils/auth'
+import { toPublicUser, timingSafeEqualStr } from '~/server/utils/auth'
 import { checkPassword } from '~/server/utils/passwordPolicy'
 import { assertNotRateLimited, assertAddressNotRateLimited, recordFailedAttempt } from '~/server/utils/authRateLimit'
 
@@ -32,9 +32,13 @@ export default defineEventHandler(async (event) => {
   await assertNotRateLimited(event, db, email)
   await assertAddressNotRateLimited(event, db)
 
-  // Case-insensitive, so "Ulrikke" on a phone keyboard still counts.
-  if (typeof inviteCode !== 'string'
-    || inviteCode.trim().toLowerCase() !== String(config.inviteCode).trim().toLowerCase()) {
+  // Case-insensitive, constant-time, so "Ulrikke" on a phone keyboard still counts.
+  const inviteOk = typeof inviteCode === 'string'
+    && await timingSafeEqualStr(
+      inviteCode.trim().toLowerCase(),
+      String(config.inviteCode).trim().toLowerCase(),
+    )
+  if (!inviteOk) {
     await recordFailedAttempt(event, db, email)
     throw createError({ statusCode: 403, statusMessage: 'Invalid invite code' })
   }

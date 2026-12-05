@@ -96,9 +96,20 @@ describe('senderAuthOk (email-worker alignment check)', () => {
     expect(senderAuthOk(CF('spf=fail smtp.mailfrom=gmail.com; dkim=fail header.d=gmail.com'), 'gmail.com')).toBe(false)
   })
 
-  it('allows a missing header (Cloudflare edge gate already ran)', () => {
-    expect(senderAuthOk(null, 'gmail.com')).toBe(true)
-    expect(senderAuthOk('', 'gmail.com')).toBe(true)
+  it('rejects a missing header (fail closed)', () => {
+    expect(senderAuthOk(null, 'gmail.com')).toBe(false)
+    expect(senderAuthOk('', 'gmail.com')).toBe(false)
+  })
+
+  it('rejects unaligned DMARC pass and forged non-Cloudflare headers', () => {
+    expect(senderAuthOk(CF('dmarc=pass action=none header.from=evil.example'), 'gmail.com')).toBe(false)
+    expect(senderAuthOk('i=1; evil.relay.example; dmarc=pass header.from=gmail.com', 'gmail.com')).toBe(false)
+    expect(
+      senderAuthOk(
+        'i=2; mx.cloudflare.net; dmarc=fail header.from=gmail.com, i=1; forged.example; dmarc=pass header.from=gmail.com',
+        'gmail.com'
+      )
+    ).toBe(false)
   })
 })
 

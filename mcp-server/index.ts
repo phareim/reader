@@ -30,6 +30,15 @@ import type {
 const API_BASE_URL = process.env.READER_API_URL || 'http://localhost:3000'
 const MCP_TOKEN = process.env.MCP_TOKEN || '' // MCP authentication token
 
+/** Validate numeric path IDs so untrusted inputs can never escape the API path. */
+function requirePositiveInt(value: unknown, name: string): number {
+  const n = typeof value === 'number' ? value : typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : NaN
+  if (!Number.isSafeInteger(n) || n <= 0) {
+    throw new Error(`${name} must be a positive integer`)
+  }
+  return n
+}
+
 /**
  * Make authenticated API request to Reader
  */
@@ -363,11 +372,9 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       }
 
       case 'get_article': {
-        if (!args.articleId) {
-          throw new Error('articleId is required')
-        }
+        const articleId = requirePositiveInt(args.articleId, 'articleId')
 
-        const article = await apiRequest<any>(`/api/articles/${args.articleId}`)
+        const article = await apiRequest<any>(`/api/articles/${articleId}`)
 
         return {
           content: [
@@ -380,12 +387,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       }
 
       case 'delete_article': {
-        if (!args.articleId) {
-          throw new Error('articleId is required')
-        }
+        const articleId = requirePositiveInt(args.articleId, 'articleId')
 
         await apiRequest<{ success: boolean }>(
-          `/api/articles/${args.articleId}/delete`,
+          `/api/articles/${articleId}/delete`,
           { method: 'DELETE' }
         )
 
@@ -393,7 +398,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           content: [
             {
               type: 'text',
-              text: `Article ${args.articleId} deleted.`
+              text: `Article ${articleId} deleted.`
             }
           ]
         }
@@ -418,12 +423,10 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
       }
 
       case 'save_article': {
-        if (!args.articleId) {
-          throw new Error('articleId is required')
-        }
+        const articleId = requirePositiveInt(args.articleId, 'articleId')
 
         const data = await apiRequest<SaveArticleResponse>(
-          `/api/articles/${args.articleId}/save`,
+          `/api/articles/${articleId}/save`,
           { method: 'POST' }
         )
 
@@ -431,19 +434,17 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           content: [
             {
               type: 'text',
-              text: `Article ${args.articleId} saved successfully! Saved at: ${data.savedArticle.savedAt}`
+              text: `Article ${articleId} saved successfully! Saved at: ${data.savedArticle.savedAt}`
             }
           ]
         }
       }
 
       case 'unsave_article': {
-        if (!args.articleId) {
-          throw new Error('articleId is required')
-        }
+        const articleId = requirePositiveInt(args.articleId, 'articleId')
 
         await apiRequest<UnsaveArticleResponse>(
-          `/api/articles/${args.articleId}/save`,
+          `/api/articles/${articleId}/save`,
           { method: 'DELETE' }
         )
 
@@ -451,22 +452,20 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
           content: [
             {
               type: 'text',
-              text: `Article ${args.articleId} unsaved successfully!`
+              text: `Article ${articleId} unsaved successfully!`
             }
           ]
         }
       }
 
       case 'tag_article': {
-        if (!args.savedArticleId) {
-          throw new Error('savedArticleId is required')
-        }
+        const savedArticleId = requirePositiveInt(args.savedArticleId, 'savedArticleId')
         if (!args.tags || !Array.isArray(args.tags)) {
           throw new Error('tags must be an array of strings')
         }
 
         const data = await apiRequest<TagArticleResponse>(
-          `/api/saved-articles/${args.savedArticleId}/tags`,
+          `/api/saved-articles/${savedArticleId}/tags`,
           {
             method: 'PATCH',
             body: JSON.stringify({ tags: args.tags })

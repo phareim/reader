@@ -75,6 +75,7 @@ export default defineNuxtConfig({
     redditClientId: '', // NUXT_REDDIT_CLIENT_ID — Reddit OAuth2 app client id (link-your-Reddit-account)
     redditClientSecret: '', // NUXT_REDDIT_CLIENT_SECRET (Worker secret) — Reddit OAuth2 app client secret
     typesafeApiKey: '', // NUXT_TYPESAFE_API_KEY (Worker secret) — TypeSafe Jev interest scoring (server/utils/interest.ts); unset ⇒ scoring fails soft (article.interest stays NULL)
+    githubToken: '', // NUXT_GITHUB_TOKEN (optional Worker secret) — raises GitHub starred sync from 60 req/h shared IP to 5,000 req/h
   },
 
   typescript: {

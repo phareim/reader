@@ -1,4 +1,5 @@
 import { getD1 } from '~/server/utils/cloudflare'
+import { requireBearerSecret } from '~/server/utils/auth'
 import { syncSingleFeed, type SyncResult } from '~/server/utils/feedSync'
 
 /**
@@ -14,10 +15,7 @@ const STALE_AFTER_MINUTES = 60
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event)
-  const auth = getHeader(event, 'authorization') || ''
-  if (!config.cronKey || auth !== `Bearer ${config.cronKey}`) {
-    throw createError({ statusCode: 401, statusMessage: 'Unauthorized' })
-  }
+  await requireBearerSecret(event, config.cronKey)
 
   const db = getD1(event)
   const cutoff = new Date(Date.now() - STALE_AFTER_MINUTES * 60 * 1000).toISOString()

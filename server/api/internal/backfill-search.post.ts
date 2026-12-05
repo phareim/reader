@@ -1,4 +1,5 @@
 import { getD1 } from '~/server/utils/cloudflare'
+import { requireBearerSecret } from '~/server/utils/auth'
 import { fetchArticleContent } from '~/server/utils/article-content'
 import { indexArticleFts } from '~/server/utils/searchIndex'
 
@@ -13,10 +14,7 @@ const BATCH = 50
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event)
-  const auth = getHeader(event, 'authorization') || ''
-  if (!config.cronKey || auth !== `Bearer ${config.cronKey}`) {
-    throw createError({ statusCode: 401, statusMessage: 'Unauthorized' })
-  }
+  await requireBearerSecret(event, config.cronKey)
 
   const db = getD1(event)
   const batch = await db.prepare(

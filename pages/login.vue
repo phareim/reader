@@ -51,7 +51,7 @@
 </template>
 
 <script setup lang="ts">
-import { authLoginUrl, handsOverLogin } from '~/utils/authLogin'
+import { authLoginUrl, handsOverLogin, safeRedirectTarget } from '~/utils/authLogin'
 
 const { loggedIn, signIn, signUp } = useAuth()
 const route = useRoute()
@@ -63,28 +63,8 @@ const password = ref('')
 const name = ref('')
 const inviteCode = ref('')
 
-// Reader is the identity provider for sibling apps on *.phareim.no —
-// they bounce here with ?redirect=<url back>. Only phareim.no targets
-// (or local paths) are honored, so the param can't be an open redirect.
-function safeRedirect(raw: unknown): string {
-  if (typeof raw !== 'string' || raw === '') return '/'
-  try {
-    const url = new URL(raw)
-    if (
-      url.protocol === 'https:' &&
-      (url.hostname === 'phareim.no' || url.hostname.endsWith('.phareim.no'))
-    ) {
-      return url.href
-    }
-    return '/'
-  } catch {
-    // Not an absolute URL — allow app-local paths only.
-    return raw.startsWith('/') && !raw.startsWith('//') ? raw : '/'
-  }
-}
-
 function goToTarget() {
-  const target = safeRedirect(route.query.redirect)
+  const target = safeRedirectTarget(route.query.redirect)
   return navigateTo(target, { external: target.startsWith('https://') })
 }
 

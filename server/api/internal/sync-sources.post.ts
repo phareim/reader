@@ -1,4 +1,5 @@
 import { getD1 } from '~/server/utils/cloudflare'
+import { requireBearerSecret } from '~/server/utils/auth'
 import { refreshXToken } from '~/server/utils/xOauth'
 import { refreshRedditToken, REDDIT_UA } from '~/server/utils/redditOauth'
 import { renderTweet, buildIncludeMaps, type FoundItem } from '~/server/utils/xRender'
@@ -42,10 +43,7 @@ const GITHUB_MAX_PAGES = 2
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event)
-  const auth = getHeader(event, 'authorization') || ''
-  if (!config.cronKey || auth !== `Bearer ${config.cronKey}`) {
-    throw createError({ statusCode: 401, statusMessage: 'Unauthorized' })
-  }
+  await requireBearerSecret(event, config.cronKey)
 
   const rows = await listAllLinkedSources(event)
   const summary: Array<{ source: string; handle: string | null; ingested: number; error?: string }> = []
@@ -274,16 +272,21 @@ async function syncHackerNews(event: any, row: LinkedSourceRow): Promise<number>
 
 async function syncGithub(event: any, row: LinkedSourceRow): Promise<number> {
   const feedId = await resolveFoundFeed(event, row.user_id)
+  const githubToken = (useRuntimeConfig(event).githubToken || '').trim()
+  const headers: Record<string, string> = {
+    'User-Agent': GITHUB_UA,
+    Accept: 'application/vnd.github.star+json',
+  }
+  if (githubToken) headers.Authorization = `Bearer ${githubToken}`
 
   let ingested = 0
   for (let page = 1; page <= GITHUB_MAX_PAGES; page++) {
-    // star+json puts starred_at on each entry; default order is
-    // newest-starred first. Unauthenticated (60 req/h per IP) — a 403/429
-    // burst just records last_error and the next timer run retries.
+    // star+json puts starred_at on each entry; default order is newest-starred first.
+    // Sending NUXT_GITHUB_TOKEN raises the limit from 60 req/h (shared Worker IP) to 5,000 req/h.
     const res = await fetch(
       `https://api.github.com/users/${encodeURIComponent(row.external_id || '')}/starred?per_page=${GITHUB_PAGE}&page=${page}`,
       {
-        headers: { 'User-Agent': GITHUB_UA, Accept: 'application/vnd.github.star+json' },
+        headers,
         signal: AbortSignal.timeout(15_000),
       }
     )

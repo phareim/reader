@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { getD1 } from '~/server/utils/cloudflare'
+import { requireBearerSecret } from '~/server/utils/auth'
 import { resolveFoundFeed } from '~/server/utils/foundFeed'
 import { insertArticleWithContent } from '~/server/utils/article-store'
 import { stripForwardPrefixes, firstHttpLink, viewInBrowserLink, emailGuid, ingestAccountEmail } from '~/server/utils/emailIngest'
@@ -34,10 +35,7 @@ const emailIngestSchema = z.object({
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event)
-  const auth = getHeader(event, 'authorization') || ''
-  if (!config.emailIngestKey || auth !== `Bearer ${config.emailIngestKey}`) {
-    throw createError({ statusCode: 401, statusMessage: 'Unauthorized' })
-  }
+  await requireBearerSecret(event, config.emailIngestKey)
 
   const body = await readBody(event)
   const validation = emailIngestSchema.safeParse(body)

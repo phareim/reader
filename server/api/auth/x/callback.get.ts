@@ -3,12 +3,12 @@ import { getSessionUser } from '~/server/utils/session'
 import { exchangeXCode, xRedirectUri } from '~/server/utils/xOauth'
 import { upsertLinkedSource } from '~/server/utils/linkedSources'
 
+const isProd = () => process.env.NODE_ENV === 'production'
+const cookieName = () => (isProd() ? '__Host-x_oauth' : 'x_oauth')
+
 /**
- * GET /api/auth/x/callback — lands here from X's authorize page.
- * Verifies state against the x_oauth cookie, exchanges the code (PKCE),
- * resolves the X handle via users/me, and upserts the LinkedSource row.
- * Always redirects back to /sources with ?linked=x|?error=x so the page
- * can toast; errors never strand the user on a JSON page.
+ * GET /api/auth/x/callback — verifies state + userId binding against the
+ * host-only OAuth cookie, exchanges the PKCE code, and upserts LinkedSource.
  */
 export default defineEventHandler(async (event) => {
   const back = (q: string) => sendRedirect(event, `/sources?${q}`)
@@ -17,17 +17,18 @@ export default defineEventHandler(async (event) => {
   if (!user) return sendRedirect(event, '/login?redirect=/sources')
 
   const q = getQuery(event)
-  const cookieRaw = getCookie(event, 'x_oauth')
-  deleteCookie(event, 'x_oauth', { path: '/api/auth/x' })
+  const name = cookieName()
+  const cookieRaw = getCookie(event, name)
+  deleteCookie(event, name, { path: '/', secure: isProd() })
 
-  if (q.error || !q.code) return back('error=x') // user denied, or X errored
+  if (q.error || !q.code) return back('error=x')
 
-  let stash: { state?: string; verifier?: string } = {}
+  let stash: { state?: string; verifier?: string; userId?: string } = {}
   try {
     stash = JSON.parse(cookieRaw || '{}')
   } catch {}
-  if (!stash.state || !stash.verifier || stash.state !== q.state) {
-    console.error('X callback: state mismatch or missing PKCE cookie')
+  if (!stash.state || !stash.verifier || stash.state !== q.state || stash.userId !== user.id) {
+    console.error('X callback: state or user mismatch on PKCE cookie')
     return back('error=x')
   }
 

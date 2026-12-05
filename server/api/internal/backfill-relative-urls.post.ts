@@ -1,4 +1,5 @@
 import { getD1 } from '~/server/utils/cloudflare'
+import { requireBearerSecret } from '~/server/utils/auth'
 import { fetchArticleContent, storeArticleContent } from '~/server/utils/article-content'
 import { resolveContentUrls } from '~/server/utils/resolveContentUrls'
 
@@ -25,19 +26,16 @@ const DEFAULT_BATCH = 50
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event)
-  const auth = getHeader(event, 'authorization') || ''
-  if (!config.cronKey || auth !== `Bearer ${config.cronKey}`) {
-    throw createError({ statusCode: 401, statusMessage: 'Unauthorized' })
-  }
+  await requireBearerSecret(event, config.cronKey)
 
   const query = getQuery(event)
-  const afterId = Number(query.afterId) || 0
-  const batchSize = Math.min(Math.max(Number(query.limit) || DEFAULT_BATCH, 1), DEFAULT_BATCH)
+  const afterId = parseInt(String(query.afterId || '0'), 10) || 0
+  const batchSize = Math.min(Math.max(parseInt(String(query.limit || DEFAULT_BATCH), 10) || DEFAULT_BATCH, 1), DEFAULT_BATCH)
 
   const db = getD1(event)
   const batch = await db.prepare(
-    `SELECT id, url, content_key FROM "Article" WHERE id > ? AND content_key IS NOT NULL ORDER BY id LIMIT ${batchSize}`
-  ).bind(afterId).all()
+    'SELECT id, url, content_key FROM "Article" WHERE id > ? AND content_key IS NOT NULL ORDER BY id LIMIT ?'
+  ).bind(afterId, batchSize).all()
 
   const rows = (batch.results || []) as Array<{ id: number; url: string; content_key: string }>
 

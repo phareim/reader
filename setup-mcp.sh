@@ -114,17 +114,17 @@ fi
 # Create or update the configuration using Node.js
 echo -e "${BLUE}Updating Claude Desktop configuration...${NC}"
 
-node -e "
-const fs = require('fs');
-const configPath = '$CONFIG_PATH';
+CONFIG_PATH="$CONFIG_PATH" REPO_PATH="$REPO_PATH" API_URL="$API_URL" TOKEN="$TOKEN" GREEN="$GREEN" NC="$NC" node -e '
+const fs = require("fs");
+const configPath = process.env.CONFIG_PATH;
 
 // Read existing config or create new one
 let config = {};
 if (fs.existsSync(configPath)) {
   try {
-    config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    config = JSON.parse(fs.readFileSync(configPath, "utf8"));
   } catch (e) {
-    console.error('Warning: Could not parse existing config, creating new one');
+    console.error("Warning: Could not parse existing config, creating new one");
   }
 }
 
@@ -134,22 +134,22 @@ if (!config.mcpServers) {
 }
 
 // Add or update the-librarian server
-config.mcpServers['the-librarian'] = {
-  command: 'node',
+config.mcpServers["the-librarian"] = {
+  command: "node",
   args: [
-    '$REPO_PATH/node_modules/.bin/tsx',
-    '$REPO_PATH/mcp-server/index.ts'
+    process.env.REPO_PATH + "/node_modules/.bin/tsx",
+    process.env.REPO_PATH + "/mcp-server/index.ts"
   ],
   env: {
-    READER_API_URL: '$API_URL',
-    MCP_TOKEN: '$TOKEN'
+    READER_API_URL: process.env.API_URL,
+    MCP_TOKEN: process.env.TOKEN
   }
 };
 
 // Write the updated config
 fs.writeFileSync(configPath, JSON.stringify(config, null, 2));
-console.log('${GREEN}✓ Configuration updated successfully${NC}');
-"
+console.log(process.env.GREEN + "✓ Configuration updated successfully" + process.env.NC);
+'
 
 if [ $? -eq 0 ]; then
   echo ""

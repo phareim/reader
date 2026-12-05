@@ -1,4 +1,5 @@
 import { runDiscoverCrawl, type DiscoverStage } from '~/server/utils/blogrollCrawl'
+import { requireBearerSecret } from '~/server/utils/auth'
 
 /**
  * Cron entry for the Discover blogroll crawl (Bearer NUXT_CRON_KEY, called
@@ -19,14 +20,11 @@ const STAGE_BATCHES: Record<DiscoverStage, { siteBatch: number; resolveBatch: nu
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event)
-  const auth = getHeader(event, 'authorization') || ''
-  if (!config.cronKey || auth !== `Bearer ${config.cronKey}`) {
-    throw createError({ statusCode: 401, statusMessage: 'Unauthorized' })
-  }
+  await requireBearerSecret(event, config.cronKey)
 
   const body = await readBody(event).catch(() => null)
   const stage = body?.stage as DiscoverStage | undefined
-  if (stage && !(stage in STAGE_BATCHES)) {
+  if (stage && !Object.hasOwn(STAGE_BATCHES, stage)) {
     throw createError({ statusCode: 400, statusMessage: 'Unknown stage' })
   }
 

@@ -3,11 +3,12 @@ import { getSessionUser } from '~/server/utils/session'
 import { exchangeRedditCode, redditRedirectUri, REDDIT_UA } from '~/server/utils/redditOauth'
 import { upsertLinkedSource } from '~/server/utils/linkedSources'
 
+const isProd = () => process.env.NODE_ENV === 'production'
+const cookieName = () => (isProd() ? '__Host-reddit_oauth' : 'reddit_oauth')
+
 /**
- * GET /api/auth/reddit/callback — lands here from Reddit's authorize page.
- * Verifies state against the reddit_oauth cookie, exchanges the code,
- * resolves the username via /api/v1/me, and upserts the LinkedSource row.
- * Always redirects back to /sources with ?linked=reddit|?error=reddit.
+ * GET /api/auth/reddit/callback — verifies state + userId binding against the
+ * host-only OAuth cookie, exchanges the code, and upserts LinkedSource.
  */
 export default defineEventHandler(async (event) => {
   const back = (q: string) => sendRedirect(event, `/sources?${q}`)
@@ -16,17 +17,18 @@ export default defineEventHandler(async (event) => {
   if (!user) return sendRedirect(event, '/login?redirect=/sources')
 
   const q = getQuery(event)
-  const cookieRaw = getCookie(event, 'reddit_oauth')
-  deleteCookie(event, 'reddit_oauth', { path: '/api/auth/reddit' })
+  const name = cookieName()
+  const cookieRaw = getCookie(event, name)
+  deleteCookie(event, name, { path: '/', secure: isProd() })
 
-  if (q.error || !q.code) return back('error=reddit') // user denied, or Reddit errored
+  if (q.error || !q.code) return back('error=reddit')
 
-  let stash: { state?: string } = {}
+  let stash: { state?: string; userId?: string } = {}
   try {
     stash = JSON.parse(cookieRaw || '{}')
   } catch {}
-  if (!stash.state || stash.state !== q.state) {
-    console.error('Reddit callback: state mismatch or missing cookie')
+  if (!stash.state || stash.state !== q.state || stash.userId !== user.id) {
+    console.error('Reddit callback: state or user mismatch on OAuth cookie')
     return back('error=reddit')
   }
 
@@ -50,7 +52,7 @@ export default defineEventHandler(async (event) => {
     await upsertLinkedSource(event, {
       userId: user.id,
       source: 'reddit',
-      externalId: me.name, // the saved listing is fetched by username
+      externalId: me.name,
       handle: me.name,
       credentials: {
         access_token: token.access_token,

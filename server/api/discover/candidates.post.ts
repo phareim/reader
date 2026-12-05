@@ -3,6 +3,7 @@ import { getD1 } from '~/server/utils/cloudflare'
 import { lastRowId } from '~/server/utils/d1Result'
 import { loadSubscribedHosts } from '~/server/utils/blogrollCrawl'
 import { candidateHost, isPlatformHost } from '~/server/utils/blogroll'
+import { sanitizeHttpUrl } from '~/server/utils/safeUrl'
 import { normalizeUrl } from '~/server/utils/urlNormalize'
 
 /**
@@ -45,8 +46,8 @@ export default defineEventHandler(async (event) => {
   let skipped = 0
 
   for (const item of items) {
-    const siteUrl = typeof item?.url === 'string' ? item.url : null
-    const feedUrl = typeof item?.feedUrl === 'string' ? item.feedUrl : null
+    const siteUrl = sanitizeHttpUrl(item?.url)
+    const feedUrl = sanitizeHttpUrl(item?.feedUrl)
     const title = typeof item?.title === 'string' ? item.title.slice(0, 200) : null
     const host = candidateHost(siteUrl || feedUrl || '')
     if (!host || isPlatformHost(host) || subscribed.has(host)) {

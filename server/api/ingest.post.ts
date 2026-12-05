@@ -25,16 +25,19 @@ import { storeArticleContent, fetchArticleContent } from '~/server/utils/article
 import { normalizeUrl } from '~/server/utils/urlNormalize'
 import { indexArticleFts } from '~/server/utils/searchIndex'
 import { resolveFoundFeed } from '~/server/utils/foundFeed'
+import { isHttpUrl } from '~/server/utils/safeUrl'
+
+const httpUrlSchema = z.string().url().refine(isHttpUrl, 'URL must use http:// or https://')
 
 const ingestSchema = z.object({
   source: z.string().min(1).max(40),
   externalId: z.string().min(1).max(200),
-  url: z.string().url(),
+  url: httpUrlSchema,
   title: z.string().min(1).max(500),
   author: z.string().max(200).optional(),
   content: z.string().optional(),
   summary: z.string().max(2000).optional(),
-  imageUrl: z.string().url().optional(),
+  imageUrl: httpUrlSchema.optional(),
   publishedAt: z.string().optional(),
   replace: z.boolean().optional()
 })

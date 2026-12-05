@@ -2,6 +2,7 @@ import type { H3Event } from 'h3'
 import { getD1 } from '~/server/utils/cloudflare'
 import { discoverFeeds } from '~/server/utils/feedDiscovery'
 import { parseFeed } from '~/server/utils/feedParser'
+import { sanitizeHttpUrl } from '~/server/utils/safeUrl'
 import { normalizeUrl } from '~/server/utils/urlNormalize'
 import { lastRowId, rowsChanged } from '~/server/utils/d1Result'
 import {
@@ -388,7 +389,7 @@ export async function runDiscoverCrawl(event: H3Event, opts: DiscoverCrawlOption
       ).bind(
         parsed.title || row.title,
         parsed.description || null,
-        parsed.siteUrl || null,
+        sanitizeHttpUrl(parsed.siteUrl),
         newest ? newest.toISOString() : null,
         now(),
         row.id

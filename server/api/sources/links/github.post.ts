@@ -1,4 +1,4 @@
-import { getSessionUser } from '~/server/utils/session'
+import { requireSessionUser } from '~/server/utils/auth'
 import { upsertLinkedSource } from '~/server/utils/linkedSources'
 import { GITHUB_UA } from '~/server/utils/githubStars'
 import { z } from 'zod'
@@ -14,10 +14,7 @@ const bodySchema = z.object({
 })
 
 export default defineEventHandler(async (event) => {
-  const user = await getSessionUser(event)
-  if (!user) {
-    throw createError({ statusCode: 401, statusMessage: 'Authentication required' })
-  }
+  const user = await requireSessionUser(event)
 
   const parsed = bodySchema.safeParse(await readBody(event))
   if (!parsed.success) {

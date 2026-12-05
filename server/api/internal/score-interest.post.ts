@@ -1,4 +1,5 @@
 import { getD1 } from '~/server/utils/cloudflare'
+import { requireBearerSecret } from '~/server/utils/auth'
 import { scoreInterest } from '~/server/utils/interest'
 
 /**
@@ -18,10 +19,7 @@ const CONCURRENCY = 5
 
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig(event)
-  const auth = getHeader(event, 'authorization') || ''
-  if (!config.cronKey || auth !== `Bearer ${config.cronKey}`) {
-    throw createError({ statusCode: 401, statusMessage: 'Unauthorized' })
-  }
+  await requireBearerSecret(event, config.cronKey)
 
   const query = getQuery(event)
   const limit = Math.min(Math.max(parseInt(query.limit as string) || DEFAULT_LIMIT, 1), MAX_LIMIT)

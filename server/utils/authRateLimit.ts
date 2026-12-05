@@ -34,14 +34,18 @@ export async function assertNotRateLimited(event: H3Event, db: any, email: strin
  * client address instead (Cloudflare's header; auth-web forwards it over the
  * service binding). A request without the header is held to nothing here.
  */
-export async function assertAddressNotRateLimited(event: H3Event, db: any): Promise<void> {
+export async function assertAddressNotRateLimited(
+  event: H3Event,
+  db: any,
+  maxFailures = MAX_FAILURES,
+): Promise<void> {
   const ip = event.node?.req?.headers?.['cf-connecting-ip']
   if (typeof ip !== 'string' || !ip) return
   const row = await db
     .prepare('SELECT COUNT(*) AS n FROM "auth_attempt" WHERE ip = ? AND attempted_at > ?')
     .bind(ip, windowStart())
     .first()
-  if ((row?.n ?? 0) >= MAX_FAILURES) {
+  if ((row?.n ?? 0) >= maxFailures) {
     throw createError({
       statusCode: 429,
       statusMessage: 'Too many attempts — try again in a few minutes',

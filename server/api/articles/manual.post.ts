@@ -10,14 +10,17 @@ import { z } from 'zod'
 import { insertArticleWithContent } from '~/server/utils/article-store'
 import { getOrCreateTag } from '~/server/utils/tags'
 import { lastRowId } from '~/server/utils/d1Result'
+import { isHttpUrl } from '~/server/utils/safeUrl'
+
+const httpUrlSchema = z.string().url().refine(isHttpUrl, 'URL must use http:// or https://')
 
 const manualArticleSchema = z.object({
   title: z.string().min(1).max(500),
-  url: z.string().url(),
+  url: httpUrlSchema,
   content: z.string().optional(),
   summary: z.string().optional(),
   author: z.string().optional(),
-  imageUrl: z.string().url().optional(),
+  imageUrl: httpUrlSchema.optional(),
   tags: z.array(z.string().min(1).max(50)).optional()
 })
 

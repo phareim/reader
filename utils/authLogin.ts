@@ -7,10 +7,39 @@
 
 export const AUTH_ORIGIN = 'https://auth.phareim.no'
 
+/** True iff `raw` is a safe single-leading-slash app-local path (blocks `//` and `/\` open redirects). */
+export function isSafeLocalPath(raw: string): boolean {
+  if (!raw.startsWith('/')) return false
+  if (raw.startsWith('//') || raw.startsWith('/\\') || /[\r\n\t\\]/.test(raw)) return false
+  try {
+    const resolved = new URL(raw, 'https://reader.phareim.no')
+    return resolved.origin === 'https://reader.phareim.no'
+  } catch {
+    return false
+  }
+}
+
+export function safeRedirectTarget(raw: unknown): string {
+  if (typeof raw !== 'string' || raw === '') return '/'
+  if (isSafeLocalPath(raw)) return raw
+  try {
+    const url = new URL(raw)
+    if (
+      url.protocol === 'https:' &&
+      (url.hostname === 'phareim.no' || url.hostname.endsWith('.phareim.no'))
+    ) {
+      return url.href
+    }
+  } catch {
+    // Fall through to home.
+  }
+  return '/'
+}
+
 export function authLoginUrl(redirect: unknown, readerOrigin: string): string {
   let target = `${readerOrigin}/`
   if (typeof redirect === 'string' && redirect !== '') {
-    if (redirect.startsWith('/') && !redirect.startsWith('//')) {
+    if (isSafeLocalPath(redirect)) {
       target = readerOrigin + redirect
     } else {
       try {
