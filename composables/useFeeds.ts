@@ -118,8 +118,12 @@ export const useFeeds = () => {
     if (feedId == null || !delta) return
     const idx = feeds.value.findIndex((f) => f.id === feedId)
     if (idx === -1) return
-    const next = Math.max(0, (feeds.value[idx].unreadCount || 0) + delta)
-    feeds.value[idx] = { ...feeds.value[idx], unreadCount: next }
+    const feed = feeds.value[idx]
+    const next = Math.max(0, (feed.unreadCount || 0) + delta)
+    feeds.value[idx] = { ...feed, unreadCount: next }
+    if (typeof useTopics === 'function') {
+      useTopics().adjustTopicCounts(feed.tags, delta)
+    }
   }
 
   const resetFeeds = () => {
@@ -272,6 +276,9 @@ export const useFeeds = () => {
       const feedIndex = feeds.value.findIndex(f => f.id === id)
       if (feedIndex !== -1) {
         feeds.value[feedIndex].tags = response.tags
+      }
+      if (typeof useTopics === 'function') {
+        useTopics().fetchTopics().catch(() => {})
       }
 
       return response

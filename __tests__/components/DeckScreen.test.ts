@@ -115,6 +115,7 @@ const stubs = {
     },
   }),
   HelpOverlay: true,
+  TopicBar: true,
   ActionLabel: defineComponent({
     props: { accent: Boolean, disabled: Boolean },
     emits: ['click'],
@@ -190,13 +191,13 @@ describe('DeckScreen', () => {
     expect(w.find('[data-testid="action-label"]').exists()).toBe(false)
   })
 
-  it('tag="tech" — fetchArticles called with (undefined, undefined, "tech") and header shows "tech"', async () => {
+  it('tag="tech" — fetchArticles called with (undefined, undefined, "tech") and header shows formatted "Tech"', async () => {
     const w = mountScreen({ props: { tag: 'tech' } })
     await flushPromises()
 
     expect(fetchArticles).toHaveBeenCalledWith(undefined, undefined, 'tech')
     expect(fetchSavedArticleIds).toHaveBeenCalledTimes(1)
-    expect(w.text()).toContain('tech')
+    expect(w.text()).toContain('Tech')
   })
 
   it('fetchArticles rejects with { statusCode: 404 } — emits notFound, stays mounted, loaded stays false', async () => {

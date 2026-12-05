@@ -53,7 +53,8 @@ Routes follow REST conventions:
 - `GET /api/saved-articles/counts` - Saved counts
 - `PATCH /api/saved-articles/:id/tags` - Update saved article tags
 
-**Tags**:
+**Tags & Topics**:
+- `GET /api/topics` - Dynamic topic selection (`utils/topics.ts`): computes per-tag flowing unread count (matching Deck `DECAY` horizon), 72h fresh count, TypeSafe high-interest count & mean, and 30d engagement (saves/highlights/good-reads) in one `db.batch()`, filters out reserved top-level routes and manual feeds, and returns ranked `topics` + `featuredSlugs` (top 6 active)
 - `GET /api/tags` - List user's tags with usage counts
 - `POST /api/tags` - Create tag
 - `PATCH /api/tags/:id` - Update tag

@@ -110,6 +110,7 @@ const inputEl = ref<HTMLInputElement | null>(null)
 const rowEls: (HTMLElement | null)[] = []
 
 const { syncAll } = useFeeds()
+const topicsApi = typeof useTopics === 'function' ? useTopics() : null
 const { setViewMode } = useViewMode()
 const { showSuccess, showError } = useToast()
 
@@ -117,7 +118,7 @@ const parsed = computed(() => parsePaletteQuery(q.value))
 const mode = computed(() => parsed.value.mode)
 const term = computed(() => parsed.value.term)
 
-const commands: { id: string; label: string; keys?: string; action: () => void | Promise<void> }[] = [
+const baseCommands: { id: string; label: string; keys?: string; action: () => void | Promise<void> }[] = [
   { id: 'deck', label: 'Go to Deck', action: () => navigateTo('/') },
   { id: 'found', label: 'Go to Found', action: () => navigateTo('/found') },
   { id: 'shelf', label: 'Go to Shelf', action: () => navigateTo('/shelf') },
@@ -143,9 +144,20 @@ const commands: { id: string; label: string; keys?: string; action: () => void |
   },
 ]
 
+const commands = computed(() => {
+  const topicCmds = (topicsApi?.topics.value ?? [])
+    .filter((t) => t.flowingCount > 0)
+    .map((t) => ({
+      id: `topic:${t.slug}`,
+      label: `Topic: ${t.label}`,
+      action: () => navigateTo(`/${encodeURIComponent(t.slug)}`),
+    }))
+  return [...baseCommands, ...topicCmds]
+})
+
 const rows = computed<Row[]>(() => {
   if (mode.value === 'commands') {
-    return filterCommands(commands, term.value).map((c) => ({
+    return filterCommands(commands.value, term.value).map((c) => ({
       kind: 'command' as const,
       key: `cmd:${c.id}`,
       label: c.label,

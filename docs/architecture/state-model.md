@@ -12,6 +12,7 @@ This app uses Nuxt's `useState` for global state management instead of Pinia/Vue
 - **`useTextSize()`**: Global root text-size preference (`80%`–`130%` step 10), persisted in `localStorage['reader:textSize']`.
 - **`useReadingComfort()`**: Article prose size (`16px` / `17.5px` / `19.5px`) and column measure (`580px` / `660px`), persisted in `localStorage`, controlled from the reader's `Aa` popover (`plugins/text-size.client.ts` hydrates both on load).
 - **`useFeeds()`**: Feed list, `feedsByTag` grouping (`'__inbox__'` for untagged feeds), `ensureFeeds()` (cached per session), `adjustUnreadCount()`, `resetFeeds()`, add/delete/sync (paged ≤15 RSS feeds per Worker call)/tag/half-life operations.
+- **`useTopics()`**: Dynamic topic selection (`GET /api/topics` + `utils/topics.ts`): ranked active topics (top 6 featured + user pins in `localStorage['reader:pinnedTopics']`), optimistic count sync on read/swipe, shared by `TopicBar`, `WorkspaceSidebar`, and `CommandPalette`.
 - **`useSavedArticles()`**: Saved article IDs (`Set`), `ensureSavedArticleIds`, `saveArticle` / `unsaveArticle` / `isSaved` / `resetSavedArticles`.
 - **`useGoodReads()`**: Good-read marks (`Set`) — `isGoodRead` / `toggleGoodRead` / `seedGoodRead` / `resetGoodReads`.
 - **`useElevate()`**: `elevate(articleId)` → `{ ideaId, existing }` and `unElevate(articleId, ideaId?, existing?)`.

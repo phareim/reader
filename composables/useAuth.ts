@@ -83,6 +83,7 @@ export const useAuth = () => {
     personal.value = false
     // Drop per-user client caches so switching accounts never flashes stale data.
     if (typeof useFeeds === 'function') useFeeds().resetFeeds()
+    if (typeof useTopics === 'function') useTopics().resetTopics()
     if (typeof useArticles === 'function') useArticles().clearArticles()
     if (typeof useSavedArticles === 'function') useSavedArticles().resetSavedArticles()
     if (typeof useGoodReads === 'function') useGoodReads().resetGoodReads()

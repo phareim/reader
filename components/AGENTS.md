@@ -14,7 +14,8 @@ Pages that mount these live in [`../pages/AGENTS.md`](../pages/AGENTS.md); pure 
 - `FeedFavicon.vue` — feed favicon (`directFaviconUrl` via gstatic faviconV2), hides cleanly on error
 
 **Workspace shell** (`components/`):
-- `WorkspaceSidebar.vue` — Juice `232px` sticky desktop navigation rail (`>960px`) & mobile slide-in drawer (`≤960px` via `useSidebar()`): brand mark, `Search ⌘K` button (opens `CommandPalette` via `useCommandPalette()`), primary nav (`Deck`, `Found` when present, `Shelf`, `Sources` with live counts), library nav (`Highlights`, `Good reads`, `Discover`), and `Self-hosted` + `MCP` footer
+- `WorkspaceSidebar.vue` — Juice `232px` sticky desktop navigation rail (`>960px`) & mobile slide-in drawer (`≤960px` via `useSidebar()`): brand mark, `Search ⌘K` button (opens `CommandPalette` via `useCommandPalette()`), primary nav (`Deck`, `Found` when present, `Shelf`, `Sources` with live counts), dynamic `Topics` section (up to 6 ranked/pinned active topics + `All`/`Less` toggle via `useTopics()`), library nav (`Highlights`, `Good reads`, `Discover`), and `Self-hosted` + `MCP` footer
+- `TopicBar.vue` — compact horizontal topic strip mounted under the Deck topbar (`All` + dynamic top 6 / pinned topics with soft counts, fresh dots, and `+N` overflow popover with pin toggles)
 - `RoomTopbar.vue` — reusable `56px` sticky frosted `.topbar` with mobile menu button
 - `BottomBar.vue` — mobile-only (`≤960px`, hidden `>960px` via CSS) frosted dark room switcher (`Deck` / `Found` / `Shelf` / `Sources`); hidden on `/article/*`, `/login`, and signed-out doorstep
 

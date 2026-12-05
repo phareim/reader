@@ -8,6 +8,7 @@ Shared across every component that calls them — the app's state layer (documen
 
 - `useArticles` — article list, `unreadArticles`, `fetchArticles`, `loadMoreArticles`, `markAsRead` (optimistic + local unread count adjustment), `markReadLocally`, `markAllAsRead`, `prefetchArticle`, `warmArticle` (LRU-capped to 5 entries), `loadArticle`, `clearArticles`
 - `useFeeds` — feed list, `feedsByTag`, `ensureFeeds()` (cached per session), `adjustUnreadCount(feedId, delta)`, `resetFeeds()`, `addFeed`, `smartAddFeed`, `deleteFeed`, `refreshFeed`, `syncAll` (paged ≤15 RSS feeds per Worker call), `updateFeedTags`, `updateFeedHalfLife`
+- `useTopics` — dynamic topic selection (`GET /api/topics` + `utils/topics.ts`), `ensureTopics()`, `fetchTopics()`, `getSelection(activeSlug?)`, `togglePin(slug)` (`localStorage['reader:pinnedTopics']`), `adjustTopicCounts(tags, delta)`, `resetTopics()`
 - `useSavedArticles` — saved article IDs (`Set`), `ensureSavedArticleIds`, `saveArticle`, `unsaveArticle`, `toggleSave`, `resetSavedArticles`
 - `useGoodReads` — good-read marks (`Set`), `seedGoodRead`, `toggleGoodRead`, `resetGoodReads`
 - `useHighlights` — highlight API client (`fetchHighlights`, `createHighlight`, `deleteHighlight`)

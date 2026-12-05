@@ -17,7 +17,7 @@
 
         <span class="flex min-w-0 items-center gap-2">
           <span v-if="!signedOut && headerCount > 0" class="lime-dot" aria-hidden="true" />
-          <MonoLabel class="topbar-title min-w-0 truncate text-ink">{{ props.title ?? props.tag ?? 'The Reader' }}</MonoLabel>
+          <MonoLabel class="topbar-title min-w-0 truncate text-ink">{{ headerTitle }}</MonoLabel>
           <span
             v-if="!signedOut"
             class="topbar-meta"
@@ -83,6 +83,10 @@
         </button>
       </div>
     </header>
+
+    <ClientOnly>
+      <TopicBar v-if="!signedOut && props.feedId == null" :active-tag="props.tag" />
+    </ClientOnly>
 
     <main class="deck-stage relative flex min-h-0 flex-1 flex-col overflow-hidden">
       <ClientOnly>
@@ -170,6 +174,7 @@
 <script setup lang="ts">
 import type { Article } from '~/types'
 import { softCount } from '~/utils/decay'
+import { formatTopicLabel } from '~/utils/topics'
 
 const props = defineProps<{ tag?: string; feedId?: number; title?: string }>()
 const emit = defineEmits<{ notFound: [] }>()
@@ -177,12 +182,17 @@ const emit = defineEmits<{ notFound: [] }>()
 const { fetchArticles, loadMoreArticles, unreadArticles, articles, total, hasMore, loadingMore, markAllAsRead } = useArticles()
 const { fetchSavedArticleIds, savedArticleIds } = useSavedArticles()
 const { syncAll: syncFeeds, refreshFeed, feeds, ensureFeeds, fetchFeeds } = useFeeds()
+const topicsApi = typeof useTopics === 'function' ? useTopics() : null
 const { viewMode, setViewMode } = useViewMode()
 const { personal, loggedIn, checked, fetchSession } = useAuth()
 const sidebar = typeof useSidebar === 'function' ? useSidebar() : null
 function toggleSidebar() {
   sidebar?.toggleSidebar()
 }
+
+const headerTitle = computed(() =>
+  props.title ?? (props.tag ? formatTopicLabel(props.tag) : 'The Reader'),
+)
 
 const signedOut = computed(() => checked.value && !loggedIn.value)
 const goLogin = () => navigateTo('/login')
@@ -250,6 +260,7 @@ async function syncAll() {
     else await syncFeeds()
     await loadArticles()
     refillDeck()
+    topicsApi?.fetchTopics().catch(() => {})
     showSuccess(scoped ? 'Feed synced' : 'Feeds synced')
   } catch (err: any) {
     if (err?.statusCode === 404) { emit('notFound'); return }
@@ -267,6 +278,7 @@ async function markAllRead() {
     const res = await markAllAsRead(props.feedId, props.tag)
     await loadArticles()
     refillDeck()
+    topicsApi?.fetchTopics().catch(() => {})
     const n = res?.markedCount ?? 0
     showSuccess(n === 1 ? '1 article marked read' : `${n} articles marked read`)
   } catch {

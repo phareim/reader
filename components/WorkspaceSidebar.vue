@@ -69,6 +69,42 @@
 
     <div class="nav-divider" />
 
+    <template v-if="sidebarTopics.length > 0">
+      <div class="sidebar-section-head">
+        <span>Topics</span>
+        <button
+          v-if="overflowTopics.length > 0"
+          type="button"
+          class="sidebar-section-toggle"
+          @click="showAllTopics = !showAllTopics"
+        >{{ showAllTopics ? 'Less' : `All (${allActiveTopics.length})` }}</button>
+      </div>
+
+      <nav class="nav-group" aria-label="Topics">
+        <NuxtLink
+          v-for="topic in visibleSidebarTopics"
+          :key="topic.slug"
+          :to="`/${encodeURIComponent(topic.slug)}`"
+          class="nav-item"
+          :class="{ active: isTopicActive(topic.slug) }"
+          :aria-current="isTopicActive(topic.slug) ? 'page' : undefined"
+          @click="closeSidebar"
+        >
+          <span class="nav-item-left">
+            <span
+              class="topic-nav-dot"
+              :class="{ active: isTopicActive(topic.slug), fresh: topic.freshCount > 0 }"
+              aria-hidden="true"
+            />
+            <span class="truncate">{{ topic.label }}</span>
+          </span>
+          <span v-if="topic.flowingCount > 0" class="nav-count">{{ softCount(topic.flowingCount) }}</span>
+        </NuxtLink>
+      </nav>
+
+      <div class="nav-divider" />
+    </template>
+
     <nav class="nav-group" aria-label="Library rooms">
       <NuxtLink to="/highlights" class="nav-item" :class="{ active: isActive('/highlights') }" :aria-current="isActive('/highlights') ? 'page' : undefined" @click="closeSidebar">
         <span class="nav-item-left">
@@ -117,8 +153,10 @@ const route = useRoute()
 const { open: sidebarOpen, closeSidebar } = useSidebar()
 const { openPalette } = useCommandPalette()
 const { feeds, ensureFeeds } = useFeeds()
+const topicsApi = typeof useTopics === 'function' ? useTopics() : null
 const { savedArticleIds, ensureSavedArticleIds } = useSavedArticles()
 const { loggedIn } = useAuth()
+const showAllTopics = ref(false)
 
 const foundFeed = computed(() => feeds.value.find((f: any) => f.kind === 'found'))
 const hasFoundFeed = computed(() => Boolean(foundFeed.value) || route.name === 'found')
@@ -128,8 +166,28 @@ const deckUnread = computed(() =>
 )
 const savedCount = computed(() => savedArticleIds.value.size)
 
+const activeTagSlug = computed(() =>
+  route.name === 'tag' && route.params.tag ? String(route.params.tag) : null,
+)
+const topicSelection = computed(() =>
+  topicsApi ? topicsApi.getSelection(activeTagSlug.value) : { featured: [], overflow: [] },
+)
+const sidebarTopics = computed(() => topicSelection.value.featured)
+const overflowTopics = computed(() => topicSelection.value.overflow)
+const allActiveTopics = computed(() => [
+  ...topicSelection.value.featured,
+  ...topicSelection.value.overflow,
+])
+const visibleSidebarTopics = computed(() =>
+  showAllTopics.value ? allActiveTopics.value : sidebarTopics.value,
+)
+
+function isTopicActive(slug: string) {
+  return Boolean(activeTagSlug.value && activeTagSlug.value.toLowerCase() === slug.toLowerCase())
+}
+
 function isActive(path: string) {
-  if (path === '/') return route.path === '/' || route.name === 'tag' || route.name === 'feed-id' || route.name === 'article-id'
+  if (path === '/') return route.path === '/' || route.name === 'feed-id' || route.name === 'article-id'
   return route.path === path || route.path.startsWith(`${path}/`)
 }
 
@@ -145,6 +203,7 @@ watch(() => route.fullPath, () => {
 watch(loggedIn, (isIn) => {
   if (isIn) {
     ensureFeeds().catch(() => {})
+    topicsApi?.ensureTopics().catch(() => {})
     ensureSavedArticleIds().catch(() => {})
   }
 }, { immediate: true })
