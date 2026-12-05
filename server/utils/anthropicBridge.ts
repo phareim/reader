@@ -41,33 +41,72 @@ export function decodeFlightPayload(html: string): string {
 }
 
 interface FlightPost {
+  _type?: string
+  articleType?: string
   title?: string
   publishedOn?: string
-  summary?: string
+  summary?: string | null
+  seoDescription?: string | null
+  linkedUrl?: string | null
   slug?: { current?: string }
-  cardPhoto?: { url?: string }
-  cardImage?: { url?: string }
+  cardPhoto?: { url?: string } | null
+  cardImage?: { url?: string } | null
+  hero?: { url?: string } | null
+  cardTeams?: Array<{ slug?: string; title?: string }> | null
 }
 
-// News cards are `post` objects; engineering cards are `engineeringArticle`.
-const FLIGHT_MARKERS = ['{"_type":"post"', '{"_type":"engineeringArticle"']
+// Legacy Sanity cards started with `{"_type":"post"` / `{"_type":"engineeringArticle"`.
+// In 2026 Anthropic unified them into `{"_id":"…","_type":"article",…}` where `_type`
+// is no longer the first key, so we locate `"_type":"…"` and walk back to its `{`.
+const TYPE_MARKERS = ['"_type":"article"', '"_type":"post"', '"_type":"engineeringArticle"']
 
 /** Balanced-brace scan for the card objects in the flight text. */
 function flightPosts(flight: string): FlightPost[] {
   const posts: FlightPost[] = []
-  for (const marker of FLIGHT_MARKERS) scanMarker(flight, marker, posts)
+  const seenStarts = new Set<number>()
+  for (const marker of TYPE_MARKERS) scanMarker(flight, marker, posts, seenStarts)
   return posts
 }
 
-function scanMarker(flight: string, marker: string, posts: FlightPost[]): void {
+/** Find the enclosing `{` immediately owning `"_type":...` (within one key-value pair). */
+function findObjectStart(flight: string, markerIdx: number): number {
+  let depth = 0
+  let inString = false
+  const floor = Math.max(0, markerIdx - 256)
+  for (let i = markerIdx - 1; i >= floor; i--) {
+    const ch = flight[i]
+    if (ch === '"' && flight[i - 1] !== '\\') {
+      inString = !inString
+      continue
+    }
+    if (inString) continue
+    if (ch === '}') depth++
+    else if (ch === '{') {
+      if (depth === 0) return i
+      depth--
+    }
+  }
+  return -1
+}
+
+function scanMarker(
+  flight: string,
+  marker: string,
+  posts: FlightPost[],
+  seenStarts: Set<number>
+): void {
   let from = 0
   while (true) {
-    const start = flight.indexOf(marker, from)
-    if (start === -1) break
-    from = start + marker.length
+    const hit = flight.indexOf(marker, from)
+    if (hit === -1) break
+    from = hit + marker.length
+    const start = findObjectStart(flight, hit)
+    if (start === -1 || seenStarts.has(start)) continue
+    seenStarts.add(start)
+
     let depth = 0
     let inString = false
-    for (let i = start; i < Math.min(flight.length, start + 20000); i++) {
+    for (let i = start; i < Math.min(flight.length, start + 25000); i++) {
       const ch = flight[i]
       if (inString) {
         if (ch === '\\') i++
@@ -89,6 +128,40 @@ function scanMarker(flight: string, marker: string, posts: FlightPost[]): void {
   }
 }
 
+function isFullListingCard(post: FlightPost): boolean {
+  // Listing cards carry summary / cardImage / hero / seoDescription; compact
+  // `relatedArticles` stubs only carry {_id,_type,title,slug,articleType,publishedOn,category}.
+  return (
+    'summary' in post ||
+    'cardImage' in post ||
+    'cardPhoto' in post ||
+    'hero' in post ||
+    'seoDescription' in post
+  )
+}
+
+function matchesSection(
+  post: FlightPost,
+  section: 'news' | 'engineering',
+  domSlugs: Set<string>
+): boolean {
+  const slug = post.slug?.current
+  if (!slug) return false
+  if (post._type === 'post') return domSlugs.has(slug)
+  if (post._type === 'engineeringArticle') return domSlugs.has(slug)
+  if (post._type !== 'article' || !isFullListingCard(post)) return false
+
+  if (section === 'news') {
+    return post.articleType === 'news' || domSlugs.has(slug)
+  }
+  // Anthropic's /engineering listing renders research/engineering cards client-side
+  // (no static /engineering/<slug> DOM anchors), all carrying articleType="research"
+  // or cardTeams=[{slug:"engineering"}].
+  const hasEngTeam = Array.isArray(post.cardTeams) &&
+    post.cardTeams.some((t) => t?.slug?.toLowerCase() === 'engineering')
+  return hasEngTeam || post.articleType === 'research' || domSlugs.has(slug)
+}
+
 /** Parse an anthropic.com listing page (news or engineering) into items. */
 export function parseAnthropicListing(
   html: string,
@@ -96,24 +169,47 @@ export function parseAnthropicListing(
   baseUrl = 'https://www.anthropic.com'
 ): BridgeItem[] {
   const slugs = listedSlugs(html, section)
-  if (slugs.length === 0) return []
+  const domSlugs = new Set(slugs)
+  const posts = flightPosts(decodeFlightPayload(html))
+  if (posts.length === 0) return []
 
   const bySlug = new Map<string, FlightPost>()
-  for (const post of flightPosts(decodeFlightPayload(html))) {
+  for (const post of posts) {
     const slug = post.slug?.current
-    if (slug && !bySlug.has(slug)) bySlug.set(slug, post)
+    if (!slug || !post.title?.trim()) continue
+    if (!matchesSection(post, section, domSlugs)) continue
+    if (!bySlug.has(slug)) bySlug.set(slug, post)
+  }
+
+  // Prefer DOM listing order first when anchors exist, then any flight-only cards.
+  const orderedSlugs: string[] = []
+  const added = new Set<string>()
+  for (const slug of slugs) {
+    if (bySlug.has(slug) && !added.has(slug)) {
+      orderedSlugs.push(slug)
+      added.add(slug)
+    }
+  }
+  for (const slug of bySlug.keys()) {
+    if (!added.has(slug)) {
+      orderedSlugs.push(slug)
+      added.add(slug)
+    }
   }
 
   const items: BridgeItem[] = []
-  for (const slug of slugs) {
+  for (const slug of orderedSlugs) {
     const post = bySlug.get(slug)
-    if (!post?.title) continue
+    const title = post?.title?.trim()
+    if (!post || !title) continue
+    const resolvedLinked = post.linkedUrl ? resolveHttp(post.linkedUrl, baseUrl) : null
+    const summary = (post.summary || post.seoDescription || '').trim() || undefined
     items.push({
-      title: post.title,
-      url: `${baseUrl}/${section}/${slug}`,
+      title,
+      url: resolvedLinked ?? `${baseUrl}/${section}/${slug}`,
       publishedAt: isoDate(post.publishedOn),
-      summary: post.summary || undefined,
-      imageUrl: httpOnly(post.cardPhoto?.url ?? post.cardImage?.url)
+      summary,
+      imageUrl: httpOnly(post.cardPhoto?.url ?? post.cardImage?.url ?? post.hero?.url)
     })
   }
 

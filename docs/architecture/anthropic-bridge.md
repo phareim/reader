@@ -10,15 +10,15 @@ exactly the catch-all trap `blogroll.ts` guards against); red.anthropic.com is
 serves minimal RSS 2.0; the reader subscribes to its own bridge URLs like any
 feed. Parsing is pure in `server/utils/anthropicBridge.ts`: news/engineering
 mine the Next.js flight payload (`self.__next_f` chunks, decoded by
-`decodeFlightPayload` and scanned for balanced `{"_type":"post"}` /
-`{"_type":"engineeringArticle"}` objects — title/publishedOn/summary/cardPhoto
-live there, NOT in the DOM, and the payload is compact JSON so marker matching
-is exact) with the rendered DOM anchors as the section filter; alignment walks
-the static homepage (`a.note` entries, month-granularity `div.date` dividers
-that **precede** their group). Items are capped at 20 (`BRIDGE_ITEM_CAP`) so a
-fresh subscribe doesn't flood the deck; bodies are deliberately link-only —
-full-text fetch + the [`anthropic` rig](feed-rigs.md) render the article. An
-upstream failure **or an empty parse on a 200 page** (markup drift) returns 5xx
-so feed sync records the error and Sources shows the health note instead of
-silently syncing nothing. Fixtures for all three parsers are trimmed real
-captures in `__tests__/fixtures/anthropic-*.html`.
+`decodeFlightPayload` and scanned for balanced `"_type":"article"` objects —
+with legacy `"_type":"post"` / `"_type":"engineeringArticle"` fallback —
+filtering out compact `relatedArticles` stubs via full-card fields like
+`summary`/`cardImage`/`hero`, and resolving `linkedUrl` when present);
+alignment walks the static homepage (`a.note` entries, month-granularity
+`div.date` dividers that **precede** their group). Items are capped at 20
+(`BRIDGE_ITEM_CAP`) so a fresh subscribe doesn't flood the deck; bodies are
+deliberately link-only — full-text fetch + the [`anthropic` rig](feed-rigs.md)
+render the article. An upstream failure **or an empty parse on a 200 page**
+(markup drift) returns 5xx so feed sync records the error and Sources shows
+the health note instead of silently syncing nothing. Fixtures for all three
+parsers are trimmed real captures in `__tests__/fixtures/anthropic-*.html`.

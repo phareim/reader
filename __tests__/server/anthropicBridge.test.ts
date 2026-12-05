@@ -78,6 +78,91 @@ describe('parseAnthropicListing — engineering', () => {
   })
 })
 
+describe('parseAnthropicListing — 2026 unified article flight schema', () => {
+  const wrapFlight = (payload: unknown) =>
+    `<html><body><script>self.__next_f.push([1,${JSON.stringify(JSON.stringify(payload))}])</script></body></html>`
+
+  it('extracts news cards with _id before _type, resolves linkedUrl, and ignores compact related stubs', () => {
+    const html = wrapFlight({
+      items: [
+        {
+          _id: 'id-1',
+          _type: 'article',
+          articleType: 'news',
+          title: 'Joint statement on cryptography ',
+          slug: { current: 'joint-statement-cryptography' },
+          publishedOn: '2026-12-05',
+          summary: 'Recent advances in cryptography.',
+          linkedUrl: null,
+          cardImage: null,
+        },
+        {
+          _id: 'id-2',
+          _type: 'article',
+          articleType: 'news',
+          title: 'Introducing Claude Fable 5.2',
+          slug: { current: 'claude-fable-and-mythos-5-2' },
+          publishedOn: '2026-11-09',
+          summary: 'New models.',
+          linkedUrl: '/claude-fable-and-mythos-5-2',
+          cardImage: { url: 'https://assets.claude.com/fable.jpg' },
+        },
+        // Compact relatedArticle stub (no summary/cardImage/hero) — must be skipped
+        {
+          _id: 'stub-1',
+          _type: 'article',
+          articleType: 'research',
+          title: 'Unrelated stub',
+          slug: { current: 'unrelated-stub' },
+          publishedOn: '2026-12-01',
+          category: 'Science',
+        },
+      ],
+    })
+
+    const items = parseAnthropicListing(html, 'news')
+    expect(items).toHaveLength(2)
+    expect(items[0]).toMatchObject({
+      title: 'Joint statement on cryptography',
+      url: 'https://www.anthropic.com/news/joint-statement-cryptography',
+      publishedAt: '2026-12-05T00:00:00.000Z',
+      summary: 'Recent advances in cryptography.',
+    })
+    expect(items[1]).toMatchObject({
+      title: 'Introducing Claude Fable 5.2',
+      url: 'https://www.anthropic.com/claude-fable-and-mythos-5-2',
+      imageUrl: 'https://assets.claude.com/fable.jpg',
+    })
+  })
+
+  it('extracts engineering cards from flight even when static DOM anchors are absent', () => {
+    const html = wrapFlight({
+      items: [
+        {
+          _id: 'eng-1',
+          _type: 'article',
+          articleType: 'research',
+          cardTeams: [{ title: 'Engineering', slug: 'engineering' }],
+          title: 'Migrating our Messages API to Rust',
+          slug: { current: 'migrating-api-to-rust' },
+          publishedOn: '2026-11-25',
+          summary: 'Python to Rust migration.',
+          cardImage: { url: 'https://assets.claude.com/rust.jpg' },
+        },
+      ],
+    })
+
+    const items = parseAnthropicListing(html, 'engineering')
+    expect(items).toHaveLength(1)
+    expect(items[0]).toMatchObject({
+      title: 'Migrating our Messages API to Rust',
+      url: 'https://www.anthropic.com/engineering/migrating-api-to-rust',
+      publishedAt: '2026-11-25T00:00:00.000Z',
+      imageUrl: 'https://assets.claude.com/rust.jpg',
+    })
+  })
+})
+
 describe('parseAlignmentHome', () => {
   const html = fixture('anthropic-alignment-home.html')
 
