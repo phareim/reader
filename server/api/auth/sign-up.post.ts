@@ -70,7 +70,7 @@ export default defineEventHandler(async (event) => {
 
     // Existing user without password — set their password (migration from OAuth)
     await db.prepare(
-      'UPDATE "User" SET password_hash = ? WHERE id = ?'
+      'UPDATE "User" SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
     ).bind(passwordHash, existing.id).run()
 
     await createSession(event, existing.id)

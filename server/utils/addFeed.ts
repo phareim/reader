@@ -3,6 +3,7 @@ import { getD1 } from '~/server/utils/cloudflare'
 import { parseFeed } from '~/server/utils/feedParser'
 import { insertArticleWithContent } from '~/server/utils/article-store'
 import { lastRowId } from '~/server/utils/d1Result'
+import { runPool } from '~/server/utils/pool'
 
 export interface AddedFeed {
   id: number
@@ -24,7 +25,7 @@ export interface AddFeedResult {
  * user already has the URL. Throws if the URL does not parse as a feed.
  * Shared by POST /api/feeds and POST /api/feeds/add-smart.
  */
-export async function addFeedForUser(event: H3Event, userId: number, url: string): Promise<AddFeedResult> {
+export async function addFeedForUser(event: H3Event, userId: string, url: string): Promise<AddFeedResult> {
   const db = getD1(event)
 
   const existingFeed = await db.prepare(
@@ -76,29 +77,20 @@ export async function addFeedForUser(event: H3Event, userId: number, url: string
   // serial loop over 100 articles × 4 round trips each kept the caller
   // waiting tens of seconds.
   const CONCURRENCY = 5
-  let articlesAdded = 0
-  let next = 0
-  await Promise.all(
-    Array.from({ length: Math.min(CONCURRENCY, articlesToAdd.length) }, async () => {
-      while (next < articlesToAdd.length) {
-        const item = articlesToAdd[next++]
-        const result = await insertArticleWithContent(event, Number(feedId), {
-          guid: item.guid,
-          title: item.title,
-          url: item.url,
-          author: item.author,
-          content: item.content,
-          summary: item.summary,
-          imageUrl: item.imageUrl,
-          publishedAt: item.publishedAt,
-          fullTextComplete: item.fullTextComplete
-        })
-        if (result.inserted) {
-          articlesAdded += 1
-        }
-      }
-    })
+  const results = await runPool(articlesToAdd, CONCURRENCY, (item) =>
+    insertArticleWithContent(event, Number(feedId), {
+      guid: item.guid,
+      title: item.title,
+      url: item.url,
+      author: item.author,
+      content: item.content,
+      summary: item.summary,
+      imageUrl: item.imageUrl,
+      publishedAt: item.publishedAt,
+      fullTextComplete: item.fullTextComplete
+    }),
   )
+  const articlesAdded = results.filter((r) => r.inserted).length
 
   return {
     existing: false,

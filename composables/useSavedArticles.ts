@@ -76,6 +76,12 @@ export const useSavedArticles = () => {
     }
   }
 
+  const resetSavedArticles = () => {
+    savedArticleIds.value = new Set()
+    loaded.value = false
+    error.value = null
+  }
+
   return {
     savedArticleIds: readonly(savedArticleIds),
     loading: readonly(loading),
@@ -85,6 +91,7 @@ export const useSavedArticles = () => {
     ensureSavedArticleIds,
     saveArticle,
     unsaveArticle,
-    toggleSave
+    toggleSave,
+    resetSavedArticles
   }
 }

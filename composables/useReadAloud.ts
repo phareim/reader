@@ -3,6 +3,9 @@ import { rangeForOffsets } from '~/utils/highlightDom'
 import { chunkTextForTts, locateChunks, type ChunkSpan } from '~/utils/tts'
 
 export type ReadAloudState = 'idle' | 'loading' | 'playing' | 'paused'
+export const TTS_RATES = [1.0, 1.25, 1.5, 1.75] as const
+export type TtsRate = (typeof TTS_RATES)[number]
+const TTS_RATE_STORAGE_KEY = 'reader:ttsRate'
 
 /**
  * The reading voice, for one article.
@@ -37,6 +40,32 @@ export function useReadAloud(opts: {
   const ttsIndex = ref(0)
   const ttsCount = ref(0)
   const ttsChunkFraction = ref(0) // 0..1 through the current chunk's audio
+  const playbackRate = ref<TtsRate>(loadStoredRate())
+
+  function loadStoredRate(): TtsRate {
+    try {
+      const stored = Number(typeof localStorage !== 'undefined' ? localStorage.getItem(TTS_RATE_STORAGE_KEY) : NaN)
+      if ((TTS_RATES as readonly number[]).includes(stored)) return stored as TtsRate
+    } catch {
+      // Best-effort persistence only
+    }
+    return 1.0
+  }
+
+  function setPlaybackRate(rate: TtsRate) {
+    playbackRate.value = rate
+    if (ttsAudio) ttsAudio.playbackRate = rate
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem(TTS_RATE_STORAGE_KEY, String(rate))
+    } catch {
+      // Best-effort persistence only
+    }
+  }
+
+  function cyclePlaybackRate() {
+    const idx = TTS_RATES.indexOf(playbackRate.value)
+    setPlaybackRate(TTS_RATES[(idx + 1) % TTS_RATES.length])
+  }
 
   let ttsAudio: HTMLAudioElement | null = null
   let ttsChunks: string[] = []
@@ -98,6 +127,7 @@ export function useReadAloud(opts: {
     if (!ttsAudio) ttsAudio = new Audio()
     const audio = ttsAudio
     audio.src = ttsUrl
+    audio.playbackRate = playbackRate.value
     audio.onended = () => {
       if (token !== ttsToken) return
       if (i + 1 < ttsChunks.length) {
@@ -214,6 +244,9 @@ export function useReadAloud(opts: {
     ttsIndex,
     ttsCount,
     ttsProgress,
+    playbackRate,
+    setPlaybackRate,
+    cyclePlaybackRate,
     toggleReadAloud,
     pauseResumeReadAloud,
     skipTtsChunk,

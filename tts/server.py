@@ -29,7 +29,7 @@ import time
 import urllib.request
 import wave
 
-ENV_FILE = os.path.expanduser("~/.config/reader-tts/env")
+ENV_FILE = os.environ.get("READER_TTS_ENV_FILE", os.path.expanduser("~/.config/reader-tts/env"))
 
 
 def load_env() -> None:

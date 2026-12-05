@@ -234,7 +234,7 @@ const { isSaved, saveArticle, unsaveArticle, ensureSavedArticleIds, savedArticle
 const { isGoodRead, seedGoodRead, toggleGoodRead } = useGoodReads()
 const { elevate } = useElevate()
 const { personal } = useAuth()
-const { markAsRead, loadArticle, articles: contextArticles } = useArticles()
+const { markAsRead, markReadLocally, loadArticle, articles: contextArticles } = useArticles()
 const { showSuccess, showError } = useToast()
 
 const article = ref<any>(null)
@@ -388,7 +388,7 @@ async function elevateAction() {
   elevating.value = true
   try {
     await elevate(id)
-    markAsRead(id, true).catch(() => {})
+    markReadLocally?.(id, true)
     showSuccess('Elevated to SFL')
   } catch {
     showError('Could not reach SFL')

@@ -8,6 +8,7 @@ import { __setManualAnimations, __resolveAnimations } from '~/__tests__/mocks/mo
 const saveArticle = jest.fn().mockResolvedValue(undefined)
 const unsaveArticle = jest.fn().mockResolvedValue(undefined)
 const markAsRead = jest.fn().mockResolvedValue(undefined)
+const markReadLocally = jest.fn()
 const prefetchArticle = jest.fn().mockResolvedValue(undefined)
 const warmArticle = jest.fn()
 const elevate = jest.fn().mockResolvedValue({ ideaId: 'idea-1', existing: false })
@@ -16,7 +17,7 @@ const showError = jest.fn()
 
 // Nuxt auto-imported composables don't exist under Jest — provide globals.
 ;(globalThis as any).useSavedArticles = () => ({ saveArticle, unsaveArticle })
-;(globalThis as any).useArticles = () => ({ markAsRead, prefetchArticle, warmArticle })
+;(globalThis as any).useArticles = () => ({ markAsRead, markReadLocally, prefetchArticle, warmArticle })
 ;(globalThis as any).useElevate = () => ({ elevate, unElevate })
 ;(globalThis as any).useToast = () => ({ showError })
 ;(globalThis as any).useHaptics = () => ({ tick: jest.fn() })
@@ -86,12 +87,13 @@ describe('CardStack commit wiring', () => {
     expect(w.text()).toContain('card-2')
   })
 
-  it('up commit elevates then marks read', async () => {
+  it('up commit elevates and marks read locally without a redundant PATCH', async () => {
     const w = mountStack()
     await (w.vm as any).commit('up')
     await flushPromises()
     expect(elevate).toHaveBeenCalledWith(1)
-    expect(markAsRead).toHaveBeenCalledWith(1, true)
+    expect(markReadLocally).toHaveBeenCalledWith(1, true)
+    expect(markAsRead).not.toHaveBeenCalled()
   })
 
   it('canElevate=false keeps the card and never calls SFL (guest accounts)', async () => {

@@ -81,6 +81,11 @@ export const useAuth = () => {
     await $fetch('/api/auth/sign-out', { method: 'POST' })
     user.value = null
     personal.value = false
+    // Drop per-user client caches so switching accounts never flashes stale data.
+    if (typeof useFeeds === 'function') useFeeds().resetFeeds()
+    if (typeof useArticles === 'function') useArticles().clearArticles()
+    if (typeof useSavedArticles === 'function') useSavedArticles().resetSavedArticles()
+    if (typeof useGoodReads === 'function') useGoodReads().resetGoodReads()
   }
 
   return {

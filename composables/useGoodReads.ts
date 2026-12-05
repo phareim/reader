@@ -66,6 +66,10 @@ export const useGoodReads = () => {
     }
   }
 
+  const resetGoodReads = () => {
+    goodReadIds.value = new Set()
+  }
+
   return {
     goodReadIds: readonly(goodReadIds),
     isGoodRead,
@@ -73,6 +77,7 @@ export const useGoodReads = () => {
     fetchGoodReadIds,
     markGoodRead,
     unmarkGoodRead,
-    toggleGoodRead
+    toggleGoodRead,
+    resetGoodReads
   }
 }

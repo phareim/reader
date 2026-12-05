@@ -79,6 +79,8 @@ import type { MotionValue, PanInfo } from 'motion-v'
 import type { Article } from '~/types'
 import { GRID, resolveGridDirection, syncSlots, backfillSlot, restoreSlot, type GridDirection } from '~/utils/grid'
 import { DECK } from '~/utils/deck'
+import { settleWithin } from '~/utils/settleWithin'
+import { useUndoTimer } from '~/composables/useUndoTimer'
 
 const props = defineProps<{
   articles: Article[]
@@ -183,19 +185,6 @@ function onTap(article: Article) {
 
 /* ── Commits ───────────────────────────────────────────────────────── */
 
-// Same safety net as CardStack: motion-dom's JSAnimation never resolves
-// `finished` when stopped, so a bare await could wedge `busy` forever.
-const ANIMATION_SAFETY_MS = 1200
-function settleWithin(p: Promise<unknown>, ms = ANIMATION_SAFETY_MS): Promise<void> {
-  return new Promise((resolve) => {
-    const t = setTimeout(resolve, ms)
-    p.then(
-      () => { clearTimeout(t); resolve() },
-      () => { clearTimeout(t); resolve() },
-    )
-  })
-}
-
 /**
  * Fling the card off horizontally on its own MotionValue, then swap the slot
  * (backfillSlot pulls the last slotted article into the vacated position —
@@ -239,19 +228,10 @@ async function commitCard(id: number, dir: GridDirection, vx = 0) {
 // optimistic store update returns the article to the pool, syncSlots keeps
 // it where restoreSlot put it instead of appending it.
 const history = ref<Array<{ id: number; action: GridDirection; slotIndex: number; movedId: number | null }>>([])
-const undoVisible = ref(false)
-const undoLabel = ref('')
-let undoTimer: ReturnType<typeof setTimeout> | null = null
-
-function showUndo(label: string) {
-  undoLabel.value = label
-  undoVisible.value = true
-  if (undoTimer) clearTimeout(undoTimer)
-  undoTimer = setTimeout(() => { undoVisible.value = false }, 5000)
-}
+const { undoVisible, undoLabel, showUndo, hideUndo } = useUndoTimer()
 
 async function performUndo() {
-  undoVisible.value = false
+  hideUndo()
   const entry = history.value[history.value.length - 1]
   if (!entry) return
   history.value = history.value.slice(0, -1)
@@ -297,7 +277,6 @@ watch(() => props.loadingMore, (now, was) => {
 
 onUnmounted(() => {
   observer?.disconnect()
-  if (undoTimer) clearTimeout(undoTimer)
 })
 
 defineExpose({ undo: performUndo, commitCard })

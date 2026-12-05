@@ -23,12 +23,12 @@ const route = useRoute()
 const feedId = computed(() => Number(route.params.id))
 const notFound = ref(false)
 
-const { feeds, fetchFeeds } = useFeeds()
+const { feeds, ensureFeeds, fetchFeeds } = useFeeds()
 const feedTitle = computed(() => feeds.value.find(f => f.id === feedId.value)?.title)
 
 onMounted(() => {
   if (Number.isNaN(feedId.value)) { notFound.value = true; return }
-  if (!feeds.value.length) fetchFeeds()
+  if (!feeds.value.length) (ensureFeeds ?? fetchFeeds)()
 })
 
 watch(() => route.params.id, () => { notFound.value = false })

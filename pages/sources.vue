@@ -195,10 +195,12 @@ import type { Feed } from '~/types'
 import type { DiscoveredFeedOption, DetectedArticle } from '~/composables/useFeeds'
 import { feedHealthNote } from '~/utils/feedHealth'
 import { DECAY, halfLifeLabel, nextHalfLife } from '~/utils/decay'
+import { RESERVED_ROUTES } from '~/utils/routes'
 
-const RESERVED = new Set(['shelf', 'sources', 'login', 'mcp-settings', 'article', 'found', 'highlights', 'search', 'discover', 'good-reads'])
+const RESERVED = RESERVED_ROUTES
 
 const { feeds, feedsByTag, allTags, fetchFeeds, addFeed, smartAddFeed, deleteFeed, syncAll, refreshFeed, updateFeedTags, updateFeedHalfLife } = useFeeds()
+const savedApi = typeof useSavedArticles === 'function' ? useSavedArticles() : null
 const { markAllAsRead, fetchArticles } = useArticles()
 const { user, signOut } = useAuth()
 const { showSuccess, showError } = useToast()
@@ -381,6 +383,7 @@ async function saveDetectedArticle() {
     })
     detectedArticle.value = null
     newUrl.value = ''
+    savedApi?.fetchSavedArticleIds?.().catch(() => {})
     showSuccess('Saved to your shelf')
   } catch (err: any) {
     showError(err.data?.message || 'Could not save that article')

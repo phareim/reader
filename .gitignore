@@ -39,4 +39,5 @@ QUALITY_CHECK.md
 
 # reader-tts venv (Sleeper-only service)
 tts/.venv/
+__pycache__/
 .dev.vars

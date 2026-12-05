@@ -99,7 +99,7 @@ const emit = defineEmits<{ notFound: [] }>()
 
 const { fetchArticles, loadMoreArticles, unreadArticles, articles, total, hasMore, loadingMore, markAllAsRead } = useArticles()
 const { fetchSavedArticleIds, savedArticleIds } = useSavedArticles()
-const { syncAll: syncFeeds, refreshFeed, feeds, fetchFeeds } = useFeeds()
+const { syncAll: syncFeeds, refreshFeed, feeds, ensureFeeds, fetchFeeds } = useFeeds()
 const { viewMode, setViewMode } = useViewMode()
 const { personal, loggedIn, checked, fetchSession } = useAuth()
 
@@ -171,8 +171,8 @@ onMounted(async () => {
     if (!is404) loaded.value = true
   }
   // Best-effort, after the deck: only needed to tell "no sources yet"
-  // apart from "all caught up" in the empty state.
-  fetchFeeds().catch(() => {}).finally(() => { feedsLoaded.value = true })
+  // apart from "all caught up" in the empty state. Reuses cached feeds.
+  ;(ensureFeeds ?? fetchFeeds)().catch(() => {}).finally(() => { feedsLoaded.value = true })
 })
 
 // On a feed-scoped deck, sync just that feed — but only when we know it's a

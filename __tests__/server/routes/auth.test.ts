@@ -309,7 +309,7 @@ describe('POST /api/auth/sign-up', () => {
 
     expect(status).toBe(200)
     expect(body.user.id).toBe('user-1')
-    expect(db.matching(/UPDATE "User" SET password_hash = \? WHERE id = \?/)[0].binds[1]).toBe('user-1')
+    expect(db.matching(/UPDATE "User" SET password_hash = \?, updated_at = CURRENT_TIMESTAMP WHERE id = \?/)[0].binds[1]).toBe('user-1')
     expect(db.matching(/INSERT INTO "User"/)).toHaveLength(0)
   })
 })

@@ -3,45 +3,11 @@
  * Used by both the Nuxt server and MCP server
  */
 
-export interface Feed {
-  id: number
-  title: string
-  url: string
-  siteUrl: string | null
-  faviconUrl: string | null
-  tags: string[]
-  unreadCount: number
-  lastFetchedAt: string | null
-  lastError: string | null
-  errorCount: number
-  newestArticleAt: string | null
-  isActive: boolean
-}
+import type { Feed, Article, ArticlesResponse } from './index'
+export type { Feed, Article, ArticlesResponse }
 
 export interface FeedsResponse {
   feeds: Feed[]
-}
-
-export interface Article {
-  id: number
-  feedId: number
-  feedTitle: string
-  feedFavicon: string | null
-  guid: string
-  title: string
-  url: string
-  author: string | null
-  content: string | null
-  summary: string | null
-  publishedAt: string | null
-  isRead: boolean
-  isStarred: boolean
-  readAt: string | null
-}
-
-export interface ArticlesResponse {
-  articles: Article[]
-  hasMore: boolean
 }
 
 export interface SavedArticle {

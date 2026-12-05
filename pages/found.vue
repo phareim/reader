@@ -21,11 +21,11 @@
 </template>
 
 <script setup lang="ts">
-const { feeds, fetchFeeds, loading } = useFeeds()
+const { feeds, ensureFeeds, fetchFeeds, loading } = useFeeds()
 
 const foundFeed = computed(() => feeds.value.find(f => f.kind === 'found'))
 
 onMounted(() => {
-  if (!feeds.value.length) fetchFeeds()
+  if (!feeds.value.length) (ensureFeeds ?? fetchFeeds)()
 })
 </script>

@@ -46,10 +46,14 @@ def load_server():
     riva.client = types.ModuleType("riva.client")
     sys.modules.update({"flask": flask, "riva": riva, "riva.client": riva.client})
 
-    os.environ.update({"NVIDIA_API_KEY": "test-nvidia", "READER_TTS_KEY": "test-key", "OPENAI_API_KEY": ""})
+    os.environ.update({
+        "READER_TTS_ENV_FILE": "/nonexistent",
+        "NVIDIA_API_KEY": "test-nvidia",
+        "READER_TTS_KEY": "test-key",
+        "OPENAI_API_KEY": "",
+    })
     spec = importlib.util.spec_from_file_location("reader_tts_server", os.path.join(HERE, "server.py"))
     server = importlib.util.module_from_spec(spec)
-    server.ENV_FILE = "/nonexistent"
     spec.loader.exec_module(server)
     return server, request
 

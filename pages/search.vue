@@ -48,62 +48,11 @@
 <script setup lang="ts">
 import { renderSnippetHtml } from '~/utils/searchRender'
 import { formatRelativeDate } from '~/utils/formatDate'
-
-interface SearchHit {
-  id: number
-  feedId: number
-  feedTitle: string
-  title: string
-  url: string | null
-  summary: string | null
-  imageUrl: string | null
-  publishedAt: string | null
-  isRead: boolean
-  snippet: string
-}
+import { useArticleSearch } from '~/composables/useArticleSearch'
 
 const q = ref('')
-const results = ref<SearchHit[]>([])
-const searching = ref(false)
-const settled = ref(false)
 const inputEl = ref<HTMLInputElement | null>(null)
-
-let debounce: ReturnType<typeof setTimeout> | null = null
-let seq = 0
-
-watch(q, () => {
-  if (debounce) clearTimeout(debounce)
-  const term = q.value.trim()
-  if (term.length < 2) {
-    results.value = []
-    settled.value = false
-    searching.value = false
-    return
-  }
-  debounce = setTimeout(run, 250)
-})
-
-async function run() {
-  const term = q.value.trim()
-  if (term.length < 2) return
-  const mySeq = ++seq
-  searching.value = true
-  try {
-    const res = await $fetch<{ results: SearchHit[] }>('/api/search', {
-      params: { q: term }
-    })
-    if (mySeq !== seq) return // a newer keystroke's search is in flight
-    results.value = res.results
-    settled.value = true
-  } catch {
-    if (mySeq === seq) {
-      results.value = []
-      settled.value = true
-    }
-  } finally {
-    if (mySeq === seq) searching.value = false
-  }
-}
+const { results, searching, settled } = useArticleSearch(q)
 
 onMounted(() => inputEl.value?.focus())
 </script>

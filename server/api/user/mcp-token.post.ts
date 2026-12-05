@@ -18,7 +18,7 @@ export default defineEventHandler(async (event) => {
   await db.prepare(
     `
     UPDATE "User"
-    SET mcp_token = ?, mcp_token_created_at = ?
+    SET mcp_token = ?, mcp_token_created_at = ?, updated_at = CURRENT_TIMESTAMP
     WHERE id = ?
     `
   ).bind(mcpToken, new Date().toISOString(), user.id).run()

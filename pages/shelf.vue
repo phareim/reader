@@ -125,6 +125,8 @@ import { excerpt } from '~/utils/cardData'
 import { formatRelativeDate } from '~/utils/formatDate'
 import { GRID, resolveGridDirection } from '~/utils/grid'
 import { DECK } from '~/utils/deck'
+import { settleWithin } from '~/utils/settleWithin'
+import { useUndoTimer } from '~/composables/useUndoTimer'
 
 const { saveArticle, unsaveArticle } = useSavedArticles()
 const { markAsRead } = useArticles()
@@ -239,19 +241,6 @@ function onRowClick(e: Event) {
   }
 }
 
-// Same safety net as CardStack/ArticleGrid: motion-dom's JSAnimation never
-// resolves `finished` when stopped, so a bare await could wedge forever.
-const ANIMATION_SAFETY_MS = 1200
-function settleWithin(p: Promise<unknown>, ms = ANIMATION_SAFETY_MS): Promise<void> {
-  return new Promise((resolve) => {
-    const t = setTimeout(resolve, ms)
-    p.then(
-      () => { clearTimeout(t); resolve() },
-      () => { clearTimeout(t); resolve() },
-    )
-  })
-}
-
 /**
  * Fling the row off left, then perform the archive optimistically: mark read
  * (only when it wasn't already — a shelf row can hold an already-read
@@ -271,7 +260,7 @@ async function commitRow(article: Article, vx = 0) {
     if (!article.isRead) markAsRead(article.id, true).catch(() => showError('Mark-read failed'))
     unsaveArticle(article.id).catch(() => showError('Could not take it off the shelf'))
     history.value = [...history.value, { article, index, wasRead: Boolean(article.isRead) }]
-    showUndo()
+    showUndo('Read')
   } finally {
     xMap.delete(article.id)
     const next = new Set(exiting.value)
@@ -282,17 +271,10 @@ async function commitRow(article: Article, vx = 0) {
 
 /* ── Undo ──────────────────────────────────────────────────────────── */
 const history = ref<Array<{ article: Article; index: number; wasRead: boolean }>>([])
-const undoVisible = ref(false)
-let undoTimer: ReturnType<typeof setTimeout> | null = null
-
-function showUndo() {
-  undoVisible.value = true
-  if (undoTimer) clearTimeout(undoTimer)
-  undoTimer = setTimeout(() => { undoVisible.value = false }, 5000)
-}
+const { undoVisible, showUndo, hideUndo } = useUndoTimer()
 
 async function performUndo() {
-  undoVisible.value = false
+  hideUndo()
   const entry = history.value[history.value.length - 1]
   if (!entry) return
   history.value = history.value.slice(0, -1)
@@ -310,10 +292,6 @@ async function performUndo() {
 onMounted(() => {
   load()
   loadInProgress()
-})
-
-onUnmounted(() => {
-  if (undoTimer) clearTimeout(undoTimer)
 })
 
 defineExpose({ commitRow, performUndo })

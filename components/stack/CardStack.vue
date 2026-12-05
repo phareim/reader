@@ -83,6 +83,7 @@ import {
   type DeckHistoryEntry,
 } from '~/utils/deck'
 import { settleWithin } from '~/utils/settleWithin'
+import { useUndoTimer } from '~/composables/useUndoTimer'
 
 // Vue casts absent boolean props to false — canElevate must default TRUE
 // or the verb dies everywhere the prop isn't threaded through.
@@ -93,7 +94,7 @@ const props = withDefaults(
 const emit = defineEmits<{ count: [n: number] }>()
 
 const { saveArticle, unsaveArticle } = useSavedArticles()
-const { markAsRead, prefetchArticle, warmArticle } = useArticles()
+const { markAsRead, markReadLocally, prefetchArticle, warmArticle } = useArticles()
 const { elevate, unElevate } = useElevate()
 const { showError } = useToast()
 const { tick } = useHaptics()
@@ -274,7 +275,8 @@ async function commit(dir: DeckDirection, v: { vx: number; vy: number } = { vx: 
       await flingOff('up', 0, v.vy)
       resetCard()
       applyAdvance('up', topId, { ideaId: result.ideaId, ideaExisting: result.existing })
-      markAsRead(Number(topId), true).catch(() => {})
+      // POST /api/articles/:id/elevate already sets is_read = 1 in D1; mirror locally only.
+      markReadLocally?.(Number(topId), true)
       showUndo('Elevate')
     } else if (dir === 'left') {
       await flingOff('left', v.vx)
@@ -311,24 +313,11 @@ function applyAdvance(dir: DeckDirection, topId: string, extra?: Partial<DeckHis
 }
 
 /* ── Undo ──────────────────────────────────────────────────────────── */
-const undoVisible = ref(false)
-const undoLabel = ref('')
-let undoTimer: ReturnType<typeof setTimeout> | null = null
-
-function showUndo(label: string) {
-  undoLabel.value = label
-  undoVisible.value = true
-  if (undoTimer) clearTimeout(undoTimer)
-  undoTimer = setTimeout(() => { undoVisible.value = false }, 5000)
-}
-
-onUnmounted(() => {
-  if (undoTimer) clearTimeout(undoTimer)
-})
+const { undoVisible, undoLabel, showUndo, hideUndo } = useUndoTimer()
 
 async function performUndo() {
   if (busy.value) return // an in-flight commit owns the deck — undo would corrupt it
-  undoVisible.value = false
+  hideUndo()
   const result = undoDeck(deckIds.value, history.value)
   if (!result) return
   deckIds.value = result.deck
