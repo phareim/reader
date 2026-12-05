@@ -1,6 +1,6 @@
 import { getD1 } from '~/server/utils/cloudflare'
 import { storeArticleContent, fetchArticleContent } from '~/server/utils/article-content'
-import { extractReadableContent, extractLeadImage, acceptExtraction } from '~/server/utils/extractContent'
+import { extractReadableAndLeadImage, extractLeadImage, acceptExtraction } from '~/server/utils/extractContent'
 import { updateFtsBody } from '~/server/utils/searchIndex'
 import { rigForUrl } from '~/server/utils/feedRigs'
 
@@ -69,11 +69,8 @@ export const fetchFullText = async (
       }
     }
 
-    const extracted = extractReadableContent(html, article.url)
-
-    // We already hold the page HTML — backfill the card image when the RSS
-    // item carried none (or only legacy Unsplash filler).
-    const leadImage = extractLeadImage(html, article.url, extracted?.html)
+    // Single linkedom parse extracts both Readability HTML and og:image/twitter:image.
+    const { extracted, leadImage } = extractReadableAndLeadImage(html, article.url)
 
     const existing = await fetchArticleContent(event, article.contentKey)
 

@@ -136,7 +136,7 @@ watch(
 // Warm the reader payload of the top card once it has settled there, so a
 // tap opens the article without waiting on the network. The short dwell skips
 // cards that are only flicked past.
-const WARM_DWELL_MS = 400
+const WARM_DWELL_MS = 800
 let warmTimer: ReturnType<typeof setTimeout> | undefined
 watch(
   () => deckIds.value[0],

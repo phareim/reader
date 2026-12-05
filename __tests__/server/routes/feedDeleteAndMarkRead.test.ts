@@ -78,7 +78,7 @@ describe('POST /api/articles/mark-all-read', () => {
   it('marks one feed’s unread articles read and reports the count', async () => {
     const db = fakeD1(authAs(user, (call) => {
       if (/SELECT id FROM "Feed" WHERE id = \? AND user_id = \?/.test(call.sql)) return { id: 3 }
-      if (/SELECT COUNT\(\*\) AS total FROM "Article"/.test(call.sql)) return { total: 12 }
+      if (/UPDATE "Article" SET is_read = 1, read_at = \?/.test(call.sql)) return { meta: { changes: 12 } }
     }))
 
     const { status, body } = await run(db, { feedId: 3 })
@@ -94,7 +94,7 @@ describe('POST /api/articles/mark-all-read', () => {
     const db = fakeD1(authAs(user, (call) => {
       if (/SELECT id FROM "Tag" WHERE user_id = \? AND name = \? COLLATE NOCASE/.test(call.sql)) return { id: 8 }
       if (/FROM "FeedTag" ft JOIN "Feed" f/.test(call.sql)) return Array.from({ length: 120 }, (_, i) => ({ id: i + 1 }))
-      if (/SELECT COUNT\(\*\) AS total FROM "Article"/.test(call.sql)) return { total: 40 }
+      if (/UPDATE "Article" SET is_read = 1, read_at = \?/.test(call.sql)) return { meta: { changes: 40 } }
     }))
 
     const { status, body } = await run(db, { tag: 'Tech' })

@@ -14,12 +14,63 @@ export type ExtractedContent = { html: string; source: 'readability' | 'fallback
 const MIN_TEXT_CHARS = 200
 
 export function extractReadableContent(html: string, articleUrl: string): ExtractedContent | null {
-  const readable = extractWithReadability(html, articleUrl)
-  if (readable) return { html: readable, source: 'readability' }
+  return extractReadableAndLeadImage(html, articleUrl).extracted
+}
 
-  const plain = extractPlainText(html)
-  if (plain.length < MIN_TEXT_CHARS) return null
-  return { html: paragraphize(plain), source: 'fallback' }
+/**
+ * Single-pass linkedom parse: extracts both the page's head og:image /
+ * twitter:image (before Readability mutates the DOM) and the readable body.
+ * Cuts Worker CPU in half vs calling extractReadableContent + extractLeadImage.
+ */
+export function extractReadableAndLeadImage(
+  html: string,
+  articleUrl: string
+): { extracted: ExtractedContent | null; leadImage: string | null } {
+  let metaImage: string | null = null
+  let readable: string | null = null
+
+  try {
+    const { document } = parseHTML(injectBase(html, articleUrl))
+    for (const selector of LEAD_IMAGE_META_SELECTORS) {
+      const content = document.querySelector(selector)?.getAttribute('content')?.trim()
+      const resolved = httpUrl(content, articleUrl)
+      if (resolved) {
+        metaImage = resolved
+        break
+      }
+    }
+
+    for (const img of document.querySelectorAll('img[data-src], img[data-srcset]')) {
+      const src = img.getAttribute('src') || ''
+      const dataSrc = img.getAttribute('data-src')
+      if (dataSrc && !/^https?:\/\//i.test(src)) img.setAttribute('src', dataSrc)
+      const dataSrcset = img.getAttribute('data-srcset')
+      if (dataSrcset && !img.getAttribute('srcset')) img.setAttribute('srcset', dataSrcset)
+    }
+
+    const article = new Readability(document as unknown as Document).parse()
+    if (article?.content && (article.textContent || '').trim().length >= MIN_TEXT_CHARS) {
+      readable = resolveContentUrls(article.content, articleUrl)
+    }
+  } catch {
+    // Fall through to plain-text fallback below.
+  }
+
+  let extracted: ExtractedContent | null = readable ? { html: readable, source: 'readability' } : null
+  if (!extracted) {
+    const plain = extractPlainText(html)
+    if (plain.length >= MIN_TEXT_CHARS) {
+      extracted = { html: paragraphize(plain), source: 'fallback' }
+    }
+  }
+
+  let leadImage = metaImage
+  if (!leadImage && extracted?.html) {
+    const imgMatch = extracted.html.match(/<img[^>]+src=["']([^"']+)["']/i)
+    leadImage = httpUrl(imgMatch?.[1], articleUrl)
+  }
+
+  return { extracted, leadImage }
 }
 
 /**

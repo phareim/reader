@@ -21,17 +21,28 @@ export const SNIPPET_CLOSE = '\uE001'
 const toText = (html?: string | null) =>
   html ? stripHtml(html).slice(0, FTS_BODY_MAX) : ''
 
-/** Insert or fully replace an article's index row. */
+/** Build the FTS insert statement so callers can batch it with other D1 writes. */
+export function prepareFtsInsert(
+  db: any,
+  article: { id: number; title: string; summary?: string | null; bodyHtml?: string | null }
+) {
+  return db.prepare(
+    'INSERT INTO "ArticleFts" (rowid, title, summary, body) VALUES (?, ?, ?, ?)'
+  ).bind(article.id, article.title || '', toText(article.summary), toText(article.bodyHtml))
+}
+
+/** Insert or fully replace an article's index row. Pass `isNew: true` to skip the DELETE. */
 export async function indexArticleFts(
   event: any,
-  article: { id: number; title: string; summary?: string | null; bodyHtml?: string | null }
+  article: { id: number; title: string; summary?: string | null; bodyHtml?: string | null },
+  opts: { isNew?: boolean } = {}
 ): Promise<void> {
   try {
     const db = getD1(event)
-    await db.prepare('DELETE FROM "ArticleFts" WHERE rowid = ?').bind(article.id).run()
-    await db.prepare(
-      'INSERT INTO "ArticleFts" (rowid, title, summary, body) VALUES (?, ?, ?, ?)'
-    ).bind(article.id, article.title || '', toText(article.summary), toText(article.bodyHtml)).run()
+    if (!opts.isNew) {
+      await db.prepare('DELETE FROM "ArticleFts" WHERE rowid = ?').bind(article.id).run()
+    }
+    await prepareFtsInsert(db, article).run()
   } catch (err: any) {
     console.error(`FTS index failed for article ${article.id}:`, err.message)
   }

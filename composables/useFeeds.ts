@@ -22,8 +22,11 @@ export type SmartAddResult =
   | { type: 'article_detected'; message: string; article: DetectedArticle }
   | { type: 'unknown'; message: string; suggestion: { title: string; url: string } }
 
+let feedsInflight: Promise<void> | null = null
+
 export const useFeeds = () => {
   const feeds = useState<Feed[]>('feeds', () => [])
+  const feedsLoaded = useState<boolean>('feedsLoaded', () => false)
   const selectedFeedId = useState<number | null>('selectedFeedId', () => null)
   const selectedTag = useState<string | null>('selectedTag', () => null)
   const loading = useState<boolean>('feedsLoading', () => false)
@@ -84,18 +87,46 @@ export const useFeeds = () => {
   })
 
   const fetchFeeds = async () => {
+    if (feedsInflight) return feedsInflight
     loading.value = true
     error.value = null
 
-    try {
-      const response = await $fetch<{ feeds: Feed[] }>('/api/feeds')
-      feeds.value = response.feeds
-    } catch (err: any) {
-      error.value = err.message || 'Failed to fetch feeds'
-      console.error('Error fetching feeds:', err)
-    } finally {
-      loading.value = false
-    }
+    feedsInflight = (async () => {
+      try {
+        const response = await $fetch<{ feeds: Feed[] }>('/api/feeds')
+        feeds.value = response.feeds
+        feedsLoaded.value = true
+      } catch (err: any) {
+        error.value = err.message || 'Failed to fetch feeds'
+        console.error('Error fetching feeds:', err)
+      } finally {
+        loading.value = false
+        feedsInflight = null
+      }
+    })()
+    return feedsInflight
+  }
+
+  /** Fetch feeds once per session (reuses cached list on subsequent room visits). */
+  const ensureFeeds = async () => {
+    if (feedsLoaded.value) return
+    return fetchFeeds()
+  }
+
+  /** Locally adjust a feed's unread counter without firing GET /api/feeds per swipe. */
+  const adjustUnreadCount = (feedId: number | undefined, delta: number) => {
+    if (feedId == null || !delta) return
+    const idx = feeds.value.findIndex((f) => f.id === feedId)
+    if (idx === -1) return
+    const next = Math.max(0, (feeds.value[idx].unreadCount || 0) + delta)
+    feeds.value[idx] = { ...feeds.value[idx], unreadCount: next }
+  }
+
+  const resetFeeds = () => {
+    feeds.value = []
+    feedsLoaded.value = false
+    selectedFeedId.value = null
+    selectedTag.value = null
   }
 
   const addFeed = async (url: string) => {
@@ -202,12 +233,23 @@ export const useFeeds = () => {
     error.value = null
 
     try {
-      const response = await $fetch<any>('/api/sync', { method: 'POST' })
+      let offset = 0
+      let hasMore = true
+      let lastResponse: any = null
+      // Page <=15 RSS feeds per Worker invocation so sync stays under Workers' subrequest cap.
+      while (hasMore) {
+        lastResponse = await $fetch<any>('/api/sync', {
+          method: 'POST',
+          body: { offset }
+        })
+        hasMore = Boolean(lastResponse?.hasMore)
+        offset = Number(lastResponse?.nextOffset ?? offset + 15)
+        if (!hasMore || offset > 500) break
+      }
 
-      // Refresh feeds to get updated unread counts
       await fetchFeeds()
 
-      return response
+      return lastResponse
     } catch (err: any) {
       error.value = err.message || 'Failed to sync feeds'
       throw err
@@ -276,6 +318,9 @@ export const useFeeds = () => {
     refreshing: readonly(refreshing),
     error: readonly(error),
     fetchFeeds,
+    ensureFeeds,
+    adjustUnreadCount,
+    resetFeeds,
     addFeed,
     smartAddFeed,
     deleteFeed,

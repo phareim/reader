@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
     // newest_article_at is a correlated MAX() over idx_article_feed_id_published_at:
     // one index seek per feed. The GROUP BY it replaced scanned every article
     // the user owns (~16K rows per feed-list load, 2026-09-04).
-    const [feedsResult, unreadCountsResult, feedTagsResult] = await Promise.all([
+    const [feedsResult, unreadCountsResult, feedTagsResult] = await db.batch([
       db.prepare(`
         SELECT
           id,
@@ -31,20 +31,20 @@ export default defineEventHandler(async (event) => {
         FROM "Feed"
         WHERE user_id = ?
         ORDER BY created_at ASC
-      `).bind(user.id).all(),
+      `).bind(user.id),
       db.prepare(`
         SELECT feed_id, COUNT(*) AS unread_count
         FROM "Article"
         WHERE is_read = 0
           AND feed_id IN (SELECT id FROM "Feed" WHERE user_id = ?)
         GROUP BY feed_id
-      `).bind(user.id).all(),
+      `).bind(user.id),
       db.prepare(`
         SELECT ft.feed_id, t.name AS tag_name
         FROM "FeedTag" ft
         JOIN "Tag" t ON t.id = ft.tag_id
         WHERE t.user_id = ?
-      `).bind(user.id).all()
+      `).bind(user.id)
     ])
 
     const unreadCountMap = new Map(

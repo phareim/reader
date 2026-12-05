@@ -109,13 +109,18 @@ async function insertItems(event: any, feedId: number, items: FoundItem[]): Prom
   const norms = items
     .map((item) => normalizeUrl(item.url))
     .filter((n): n is string => !!n)
-  let dupNorms = new Set<string>()
+  const dupNorms = new Set<string>()
   if (norms.length) {
-    const placeholders = norms.map(() => '?').join(',')
-    const { results } = await getD1(event).prepare(
-      `SELECT url_norm FROM "Article" WHERE feed_id = ? AND url_norm IN (${placeholders})`
-    ).bind(feedId, ...norms).all()
-    dupNorms = new Set((results ?? []).map((r: any) => r.url_norm))
+    // Chunked at 90 to stay under D1's 100-bound-parameter cap.
+    const CHUNK = 90
+    for (let i = 0; i < norms.length; i += CHUNK) {
+      const slice = norms.slice(i, i + CHUNK)
+      const placeholders = slice.map(() => '?').join(',')
+      const { results } = await getD1(event).prepare(
+        `SELECT url_norm FROM "Article" WHERE feed_id = ? AND url_norm IN (${placeholders})`
+      ).bind(feedId, ...slice).all()
+      for (const r of results ?? []) dupNorms.add((r as any).url_norm)
+    }
   }
 
   let ingested = 0
@@ -235,11 +240,15 @@ async function syncReddit(event: any, row: LinkedSourceRow): Promise<number> {
 
 // --- Hacker News favorites (public — no credentials) ---
 
+const HN_MAX_ITEMS_PER_RUN = 20
+const HN_FETCH_CONCURRENCY = 5
+
 async function syncHackerNews(event: any, row: LinkedSourceRow): Promise<number> {
   const feedId = await resolveFoundFeed(event, row.user_id)
 
   let ingested = 0
-  for (let page = 1; page <= HN_MAX_PAGES; page++) {
+  let remainingBudget = HN_MAX_ITEMS_PER_RUN
+  for (let page = 1; page <= HN_MAX_PAGES && remainingBudget > 0; page++) {
     const res = await fetch(
       `https://news.ycombinator.com/favorites?id=${encodeURIComponent(row.external_id || '')}&p=${page}`,
       { headers: { 'User-Agent': 'reader-found-sync/1.0 (reader.phareim.no)' }, signal: AbortSignal.timeout(15_000) }
@@ -251,15 +260,27 @@ async function syncHackerNews(event: any, row: LinkedSourceRow): Promise<number>
     if (!ids.length) break
 
     const known = await knownGuids(event, feedId, ids.map((id) => `hn-favorite:${id}`))
-    const freshIds = ids.filter((id) => !known.has(`hn-favorite:${id}`))
+    const freshIds = ids.filter((id) => !known.has(`hn-favorite:${id}`)).slice(0, remainingBudget)
+    remainingBudget -= freshIds.length
 
-    for (const id of freshIds) {
-      const itemRes = await fetch(`https://hacker-news.firebaseio.com/v0/item/${id}.json`, {
-        signal: AbortSignal.timeout(10_000),
+    // Fetch Firebase items with bounded concurrency, then batch one insertItems() call.
+    const renderedItems: FoundItem[] = []
+    let cursor = 0
+    await Promise.all(
+      Array.from({ length: Math.min(HN_FETCH_CONCURRENCY, freshIds.length) }, async () => {
+        while (cursor < freshIds.length) {
+          const id = freshIds[cursor++]
+          const itemRes = await fetch(`https://hacker-news.firebaseio.com/v0/item/${id}.json`, {
+            signal: AbortSignal.timeout(10_000),
+          })
+          const item = itemRes.ok ? await itemRes.json().catch(() => null) : null
+          const rendered = renderHnItem(item)
+          if (rendered) renderedItems.push(rendered)
+        }
       })
-      const item = itemRes.ok ? await itemRes.json().catch(() => null) : null
-      const rendered = renderHnItem(item)
-      if (rendered) ingested += await insertItems(event, feedId, [rendered])
+    )
+    if (renderedItems.length) {
+      ingested += await insertItems(event, feedId, renderedItems)
     }
 
     if (freshIds.length < ids.length || !hasMoreFavorites(html)) break // caught up

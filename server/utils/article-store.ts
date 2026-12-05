@@ -2,7 +2,7 @@ import { getD1 } from '~/server/utils/cloudflare'
 import { storeArticleContent } from '~/server/utils/article-content'
 import { lastRowId, rowsChanged } from '~/server/utils/d1Result'
 import { normalizeUrl } from '~/server/utils/urlNormalize'
-import { indexArticleFts } from '~/server/utils/searchIndex'
+import { indexArticleFts, prepareFtsInsert } from '~/server/utils/searchIndex'
 
 type ArticleInsert = {
   guid: string
@@ -94,21 +94,42 @@ export const insertArticleWithContent = async (event: any, feedId: number, item:
     return { inserted: false, id: null }
   }
 
-  if (item.content) {
-    const contentKey = await storeArticleContent(event, articleId, item.content)
-    await db.prepare(
-      'UPDATE "Article" SET content_key = ? WHERE id = ?'
-    ).bind(contentKey, articleId).run()
-  }
+  const contentKey = item.content
+    ? await storeArticleContent(event, articleId, item.content)
+    : null
 
-  // Read tombstones (URL-dedup shadows) stay out of the search index.
-  if (!item.markRead) {
-    await indexArticleFts(event, {
-      id: articleId,
-      title: item.title,
-      summary: item.summary,
-      bodyHtml: item.content
-    })
+  // Batch content_key update + brand-new FTS insert into a single D1 round-trip
+  // (fall back safely if FTS fails so search indexing never sinks an insert).
+  if (contentKey && !item.markRead) {
+    try {
+      await db.batch([
+        db.prepare('UPDATE "Article" SET content_key = ? WHERE id = ?').bind(contentKey, articleId),
+        prepareFtsInsert(db, {
+          id: articleId,
+          title: item.title,
+          summary: item.summary,
+          bodyHtml: item.content,
+        }),
+      ])
+    } catch {
+      await db.prepare('UPDATE "Article" SET content_key = ? WHERE id = ?').bind(contentKey, articleId).run()
+      await indexArticleFts(
+        event,
+        { id: articleId, title: item.title, summary: item.summary, bodyHtml: item.content },
+        { isNew: true },
+      )
+    }
+  } else {
+    if (contentKey) {
+      await db.prepare('UPDATE "Article" SET content_key = ? WHERE id = ?').bind(contentKey, articleId).run()
+    }
+    if (!item.markRead) {
+      await indexArticleFts(
+        event,
+        { id: articleId, title: item.title, summary: item.summary, bodyHtml: item.content },
+        { isNew: true },
+      )
+    }
   }
 
   return { inserted: true, id: articleId }

@@ -102,23 +102,28 @@ export default defineEventHandler(async (event) => {
   const highlightId = lastRowId(insert)
 
   // Mirror into taste-maker (one-way: encounter here, refine there). Runs
-  // after the insert because the idempotency key is the highlight row id.
-  // Best-effort by design — never sinks the highlight.
+  // in waitUntil on Cloudflare Workers so highlight creation returns immediately.
   let tasteItemId: string | null = null
   if (isPersonalUser(event, user) && highlightId) {
     const tasteCfg = getTasteConfig(event)
     if (tasteCfg) {
-      tasteItemId = await createQuoteItem(tasteCfg, {
-        highlightId,
-        quote,
-        note: note || undefined,
-        sourceUrl: article.url,
-        sourceTitle: article.title,
-      })
-      if (tasteItemId) {
-        await db.prepare(`UPDATE "Highlight" SET taste_item_id = ? WHERE id = ?`)
-          .bind(tasteItemId, highlightId).run()
+      const mirror = async () => {
+        const id = await createQuoteItem(tasteCfg, {
+          highlightId,
+          quote,
+          note: note || undefined,
+          sourceUrl: article.url,
+          sourceTitle: article.title,
+        })
+        if (id) {
+          tasteItemId = id
+          await db.prepare(`UPDATE "Highlight" SET taste_item_id = ? WHERE id = ?`)
+            .bind(id, highlightId).run()
+        }
       }
+      const waitUntil = event.context.cloudflare?.context?.waitUntil
+      if (waitUntil) waitUntil(mirror().catch(() => {}))
+      else await mirror()
     }
   }
 

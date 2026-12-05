@@ -43,6 +43,7 @@ export default defineEventHandler(async (event) => {
 
   return {
     status: result.status,
+    content: result.content ?? null,
     imageUrl: result.imageUrl ?? null,
     error: result.error
   }

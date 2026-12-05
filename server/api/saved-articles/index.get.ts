@@ -40,6 +40,11 @@ export default defineEventHandler(async (event) => {
       }
     }
 
+    const limitRaw = parseInt(String(query.limit ?? ''), 10)
+    const offsetRaw = parseInt(String(query.offset ?? ''), 10)
+    const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(limitRaw, 500) : 200
+    const offset = Number.isFinite(offsetRaw) && offsetRaw > 0 ? offsetRaw : 0
+
     const savedArticlesResult = await db.prepare(
       `
       SELECT
@@ -66,11 +71,16 @@ export default defineEventHandler(async (event) => {
       WHERE ${where}
       GROUP BY sa.id
       ORDER BY sa.saved_at DESC
+      LIMIT ? OFFSET ?
       `
-    ).bind(...params).all()
+    ).bind(...params, limit + 1, offset).all()
+
+    const rows = savedArticlesResult.results || []
+    const hasMore = rows.length > limit
+    const pageRows = hasMore ? rows.slice(0, limit) : rows
 
     return {
-      articles: (savedArticlesResult.results || []).map((saved: any) => ({
+      articles: pageRows.map((saved: any) => ({
         id: saved.article_id,
         feedId: saved.feed_id,
         feedTitle: saved.feed_title,
@@ -86,7 +96,8 @@ export default defineEventHandler(async (event) => {
         savedAt: saved.saved_at,
         savedId: saved.saved_id,
         tags: (JSON.parse(saved.tags || '[]') as string[]).sort()
-      }))
+      })),
+      hasMore,
     }
   } catch (error: any) {
     throw createError({

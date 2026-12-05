@@ -241,46 +241,32 @@ CREATE VIRTUAL TABLE IF NOT EXISTS "ArticleFts" USING fts5(
 -- ============================================================================
 
 CREATE INDEX IF NOT EXISTS idx_session_user_id ON "session"(user_id);
-CREATE INDEX IF NOT EXISTS idx_session_token ON "session"(token);
 
-CREATE INDEX IF NOT EXISTS idx_feed_user_id ON "Feed"(user_id);
 CREATE INDEX IF NOT EXISTS idx_feed_is_active ON "Feed"(is_active);
 CREATE INDEX IF NOT EXISTS idx_feed_user_kind ON "Feed"(user_id, kind);
+CREATE INDEX IF NOT EXISTS idx_feed_active_kind_fetched ON "Feed"(is_active, kind, last_fetched_at ASC);
 
-CREATE INDEX IF NOT EXISTS idx_article_feed_id_is_read ON "Article"(feed_id, is_read);
+CREATE INDEX IF NOT EXISTS idx_article_feed_read_pub ON "Article"(feed_id, is_read, published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_article_feed_url_norm ON "Article"(feed_id, url_norm);
 CREATE INDEX IF NOT EXISTS idx_article_is_read_published_at ON "Article"(is_read, published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_article_published_at ON "Article"(published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_article_feed_id_published_at ON "Article"(feed_id, published_at);
+CREATE INDEX IF NOT EXISTS idx_article_in_progress ON "Article"(is_read, read_progress, feed_id) WHERE is_read = 0 AND read_progress > 0;
+CREATE INDEX IF NOT EXISTS idx_article_unscored_unread ON "Article"(is_read, interest, published_at DESC) WHERE is_read = 0 AND interest IS NULL;
 
 CREATE INDEX IF NOT EXISTS idx_saved_article_user_id_saved_at ON "SavedArticle"(user_id, saved_at);
 CREATE INDEX IF NOT EXISTS idx_saved_article_article_id_user_id ON "SavedArticle"(article_id, user_id);
-
-CREATE INDEX IF NOT EXISTS idx_tag_user_id ON "Tag"(user_id);
+CREATE INDEX IF NOT EXISTS idx_feed_tag_tag_id ON "FeedTag"(tag_id);
+CREATE INDEX IF NOT EXISTS idx_saved_article_tag_tag_id ON "SavedArticleTag"(tag_id);
 
 CREATE INDEX IF NOT EXISTS idx_highlight_article_user ON "Highlight"(article_id, user_id);
+CREATE INDEX IF NOT EXISTS idx_highlight_user_created ON "Highlight"(user_id, created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_good_read_user_id_created_at ON "GoodRead"(user_id, created_at);
 
 CREATE INDEX IF NOT EXISTS idx_discover_candidate_user_status ON "DiscoverCandidate"(user_id, status);
+CREATE INDEX IF NOT EXISTS idx_discover_candidate_user_feed_norm ON "DiscoverCandidate"(user_id, feed_url_norm);
 CREATE INDEX IF NOT EXISTS idx_discover_edge_feed ON "DiscoverEdge"(feed_id);
 
--- ============================================================================
--- TRIGGERS
--- ============================================================================
-
-CREATE TRIGGER IF NOT EXISTS update_user_updated_at
-  BEFORE UPDATE ON "User"
-  FOR EACH ROW
-  BEGIN
-    UPDATE "User" SET updated_at = CURRENT_TIMESTAMP WHERE id = OLD.id;
-  END;
-
-CREATE TRIGGER IF NOT EXISTS update_feed_updated_at
-  BEFORE UPDATE ON "Feed"
-  FOR EACH ROW
-  BEGIN
-    UPDATE "Feed" SET updated_at = CURRENT_TIMESTAMP WHERE id = OLD.id;
-  END;
 -- Failed credential attempts, for the sign-in/sign-up sliding-window rate
 -- limit (server/utils/authRateLimit.ts): >=10 failures against one email in
 -- 10 minutes => 429. Rows are cleared on successful sign-in and GC'd after
@@ -293,3 +279,4 @@ CREATE TABLE IF NOT EXISTS "auth_attempt" (
 );
 
 CREATE INDEX IF NOT EXISTS idx_auth_attempt_email_time ON "auth_attempt"(email, attempted_at);
+CREATE INDEX IF NOT EXISTS idx_auth_attempt_ip_time ON "auth_attempt"(ip, attempted_at);

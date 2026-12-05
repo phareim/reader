@@ -15,9 +15,9 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // One D1 round trip for all four queries, then the R2 reads in parallel —
-  // run sequentially these hops dominated the endpoint's latency.
-  const [articleResult, savedResult, tagsResult, goodReadResult] = await db.batch([
+  // One D1 round trip for all five queries (article, saved, tags, goodRead,
+  // highlights), then the R2 reads in parallel.
+  const [articleResult, savedResult, tagsResult, goodReadResult, highlightsResult] = await db.batch([
     db.prepare(
       `
       SELECT
@@ -50,7 +50,15 @@ export default defineEventHandler(async (event) => {
     ).bind(user.id, articleId),
     db.prepare(
       'SELECT id FROM "GoodRead" WHERE user_id = ? AND article_id = ?'
-    ).bind(user.id, articleId)
+    ).bind(user.id, articleId),
+    db.prepare(
+      `
+      SELECT id, article_id, sfl_idea_id, quote, note, start_offset, end_offset, created_at
+      FROM "Highlight"
+      WHERE article_id = ? AND user_id = ?
+      ORDER BY start_offset ASC, id ASC
+      `
+    ).bind(articleId, user.id)
   ])
 
   const article: any = articleResult.results?.[0]
@@ -65,6 +73,16 @@ export default defineEventHandler(async (event) => {
   const savedArticle: any = savedResult.results?.[0] ?? null
   const savedTags = (tagsResult.results || []).map((row: any) => row.name)
   const goodRead = goodReadResult.results?.[0]
+  const highlights = (highlightsResult?.results || []).map((r: any) => ({
+    id: r.id,
+    articleId: r.article_id,
+    sflIdeaId: r.sfl_idea_id,
+    quote: r.quote,
+    note: r.note,
+    startOffset: r.start_offset,
+    endOffset: r.end_offset,
+    createdAt: r.created_at,
+  }))
 
   const [content, note] = await Promise.all([
     fetchArticleContent(event, article.content_key),
@@ -92,6 +110,7 @@ export default defineEventHandler(async (event) => {
     isGoodRead: !!goodRead,
     note,
     tags: savedTags,
+    highlights,
     isAuthenticated: !!user
   }
 })

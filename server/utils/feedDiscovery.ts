@@ -23,7 +23,8 @@ async function probeFeedUrl(url: string): Promise<boolean> {
         await response.body?.cancel()
       }
       if (!response.ok) {
-        if (method === 'HEAD') continue // some servers reject HEAD; retry as GET
+        // Only retry as GET when the server dislikes HEAD — never turn a 404 into a second fetch.
+        if (method === 'HEAD' && [400, 403, 405, 501].includes(response.status)) continue
         return false
       }
       return FEED_CONTENT_TYPE.test(response.headers.get('content-type') || '')

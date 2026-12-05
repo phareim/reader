@@ -55,7 +55,7 @@ describe('CardStack reader warm-up', () => {
     expect(warmArticle).not.toHaveBeenCalled()
     await (w.vm as any).commit('down')
     await flushPromises()
-    jest.advanceTimersByTime(400)
+    jest.advanceTimersByTime(800)
     expect(warmArticle).toHaveBeenCalledTimes(1)
     expect(warmArticle).toHaveBeenCalledWith(2)
   })

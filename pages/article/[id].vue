@@ -322,26 +322,44 @@ onMounted(async () => {
   if (upgradable && (thin || truncated)) {
     fetchingFullText.value = true
     try {
-      await $fetch(`/api/articles/${id}/fetch-fulltext`, { method: 'POST' })
-      article.value = await $fetch(`/api/articles/${id}`)
+      const upgraded = await $fetch<{ status: string; content?: string | null; imageUrl?: string | null }>(
+        `/api/articles/${id}/fetch-fulltext`,
+        { method: 'POST' }
+      )
+      if (upgraded.status === 'fetched' && upgraded.content) {
+        article.value = {
+          ...article.value,
+          content: upgraded.content,
+          fullTextStatus: 'fetched',
+          imageUrl: upgraded.imageUrl ?? article.value.imageUrl,
+        }
+      }
     } catch {
       // Keep the excerpt — "Original" is one tap away.
     } finally {
       fetchingFullText.value = false
     }
   } else if (upgradable && looksLikePlainText(content)) {
-    // Legacy tag-less full text: silently upgrade the stored copy to rich
-    // HTML. The paragraphized version already renders fine meanwhile, and
-    // the new pipeline always stores tagged HTML, so this fires once.
+    // Legacy tag-less full text: silently upgrade the stored copy to rich HTML.
     try {
-      await $fetch(`/api/articles/${id}/fetch-fulltext`, { method: 'POST' })
-      article.value = await $fetch(`/api/articles/${id}`)
+      const upgraded = await $fetch<{ status: string; content?: string | null; imageUrl?: string | null }>(
+        `/api/articles/${id}/fetch-fulltext`,
+        { method: 'POST' }
+      )
+      if (upgraded.status === 'fetched' && upgraded.content) {
+        article.value = {
+          ...article.value,
+          content: upgraded.content,
+          fullTextStatus: 'fetched',
+          imageUrl: upgraded.imageUrl ?? article.value.imageUrl,
+        }
+      }
     } catch {
       // Keep the paragraphized plain text.
     }
   }
 
-  await loadHighlights()
+  await loadHighlights(article.value?.highlights)
   await restoreReadingPosition()
 })
 
@@ -458,21 +476,28 @@ function onKey(e: KeyboardEvent) {
 
 // Hide the selection pill once the viewport shifts under it, advance the
 // rail, and note the new place for the (debounced) position save.
+let scrollRaf: number | null = null
 function onScroll() {
-  pill.value = null
-  updateProgress()
+  if (pill.value) pill.value = null
   scheduleProgressSave()
+  if (scrollRaf === null) {
+    scrollRaf = requestAnimationFrame(() => {
+      scrollRaf = null
+      updateProgress()
+    })
+  }
 }
 
 onMounted(() => {
   window.addEventListener('keydown', onKey)
   document.addEventListener('selectionchange', onSelect)
-  window.addEventListener('scroll', onScroll, true)
-  window.addEventListener('resize', updateProgress)
+  window.addEventListener('scroll', onScroll, { capture: true, passive: true })
+  window.addEventListener('resize', updateProgress, { passive: true })
   document.addEventListener('visibilitychange', onVisibilityChange)
   updateProgress()
 })
 onUnmounted(() => {
+  if (scrollRaf !== null) cancelAnimationFrame(scrollRaf)
   window.removeEventListener('keydown', onKey)
   document.removeEventListener('selectionchange', onSelect)
   window.removeEventListener('scroll', onScroll, true)

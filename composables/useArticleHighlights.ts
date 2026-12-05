@@ -50,8 +50,12 @@ export function useArticleHighlights(articleId: number, articleEl: Ref<HTMLEleme
     }
   }
 
-  async function loadHighlights() {
-    highlights.value = await fetchHighlights(articleId).catch(() => [])
+  async function loadHighlights(initial?: Highlight[] | null) {
+    if (Array.isArray(initial)) {
+      highlights.value = initial
+    } else {
+      highlights.value = await fetchHighlights(articleId).catch(() => [])
+    }
     await nextTick()
     repaintHighlights()
   }

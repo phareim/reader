@@ -34,7 +34,8 @@ export async function syncSingleFeed(event: any, feed: FeedInfo): Promise<SyncRe
           favicon_url = ?,
           last_fetched_at = ?,
           last_error = NULL,
-          error_count = 0
+          error_count = 0,
+          updated_at = CURRENT_TIMESTAMP
       WHERE id = ? AND user_id = ?
       `
     ).bind(
@@ -91,7 +92,8 @@ export async function syncSingleFeed(event: any, feed: FeedInfo): Promise<SyncRe
          SET last_fetched_at = ?,
              last_error = ?,
              error_count = error_count + 1,
-             is_active = CASE WHEN error_count + 1 >= 10 THEN 0 ELSE 1 END
+             is_active = CASE WHEN error_count + 1 >= 10 THEN 0 ELSE 1 END,
+             updated_at = CURRENT_TIMESTAMP
          WHERE id = ? AND user_id = ?`
       ).bind(new Date().toISOString(), error.message, feed.id, feed.user_id).run()
     } catch {

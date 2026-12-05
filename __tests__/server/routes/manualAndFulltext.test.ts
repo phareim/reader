@@ -119,7 +119,8 @@ describe('POST /api/articles/:id/fetch-fulltext', () => {
     const { status, body } = await run(db, bucket)
 
     expect(status).toBe(200)
-    expect(body).toEqual({ status: 'fetched', imageUrl: 'https://example.com/lead.jpg', error: undefined })
+    expect(body).toMatchObject({ status: 'fetched', imageUrl: 'https://example.com/lead.jpg', error: undefined })
+    expect(body.content).toContain('The quick brown fox')
     expect(bucket.objects.get('articles/7.html')).toContain('The quick brown fox')
     const update = db.matching(/UPDATE "Article" SET full_text_status = 'fetched'/)[0]
     expect(update.binds).toEqual(['articles/7.html', 'https://example.com/lead.jpg', 7])
@@ -131,14 +132,14 @@ describe('POST /api/articles/:id/fetch-fulltext', () => {
 
     const { body } = await run(db)
 
-    expect(body).toEqual({ status: 'skipped', imageUrl: null, error: 'HTTP 404' })
+    expect(body).toEqual({ status: 'skipped', content: null, imageUrl: null, error: 'HTTP 404' })
     expect(db.matching(/UPDATE "Article" SET full_text_status = \?, full_text_error = \?/)[0].binds).toEqual(['skipped', 'HTTP 404', 7])
   })
 
   it('reports a network failure as failed', async () => {
     net = mockFetch(() => { throw new TypeError('fetch failed') })
     const { body } = await run(articleDb(rssArticle))
-    expect(body).toEqual({ status: 'failed', imageUrl: null, error: 'Fetch error: fetch failed' })
+    expect(body).toEqual({ status: 'failed', content: null, imageUrl: null, error: 'Fetch error: fetch failed' })
   })
 
   it('never fetches for a Found item: its stored body is the article', async () => {

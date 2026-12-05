@@ -194,7 +194,7 @@ async function runSearch() {
   // Articles and highlights in parallel; each fails soft to an empty list
   // so a hiccup in one never hides the other's hits.
   const [articleHits, highlightHits] = await Promise.all([
-    $fetch<{ results: SearchHit[] }>('/api/search', { params: { q: term.value } })
+    $fetch<{ results: SearchHit[] }>('/api/search', { params: { q: term.value, limit: 8 } })
       .then((res) => res.results)
       .catch(() => [] as SearchHit[]),
     $fetch<{ highlights: HighlightHit[] }>('/api/highlights', { params: { q: term.value, limit: 5 } })

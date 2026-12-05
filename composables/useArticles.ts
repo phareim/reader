@@ -11,6 +11,7 @@ import { GRID, nextPageOffset, dedupeAppend } from '~/utils/grid'
 const fullTextInflight = new Map<number, Promise<unknown>>()
 const warmArticles = new Map<number, { at: number; promise: Promise<any> }>()
 const WARM_TTL_MS = 5 * 60 * 1000
+const WARM_MAX_ENTRIES = 5
 
 interface ListQuery {
   feedId?: number
@@ -137,12 +138,27 @@ export const useArticles = () => {
     }
   }
 
-  const markAsRead = async (id: number, isRead: boolean) => {
-    // Optimistic update
+  const markReadLocally = (id: number, isRead = true) => {
     const article = articles.value.find(a => a.id === id)
+    if (!article || article.isRead === isRead) return
+    article.isRead = isRead
+    article.readAt = isRead ? new Date().toISOString() : null
+    const { adjustUnreadCount } = useFeeds()
+    adjustUnreadCount(article.feedId, isRead ? -1 : 1)
+  }
+
+  const markAsRead = async (id: number, isRead: boolean) => {
+    // Optimistic update + local unread badge adjustment (avoids firing a full
+    // GET /api/feeds D1 query on every single swipe).
+    const article = articles.value.find(a => a.id === id)
+    const prevRead = article?.isRead
     if (article) {
       article.isRead = isRead
       article.readAt = isRead ? new Date().toISOString() : null
+    }
+    const { adjustUnreadCount } = useFeeds()
+    if (article && prevRead !== isRead) {
+      adjustUnreadCount(article.feedId, isRead ? -1 : 1)
     }
 
     try {
@@ -150,15 +166,14 @@ export const useArticles = () => {
         method: 'PATCH',
         body: { isRead }
       })
-
-      // Trigger feeds refresh in background (non-blocking)
-      const { fetchFeeds } = useFeeds()
-      fetchFeeds().catch(err => console.error('Background feed refresh failed:', err))
     } catch (err: any) {
       // Revert optimistic update on error
       if (article) {
         article.isRead = !isRead
         article.readAt = null
+        if (prevRead !== isRead) {
+          adjustUnreadCount(article.feedId, isRead ? 1 : -1)
+        }
       }
       error.value = err.message || 'Failed to update article'
       throw err
@@ -251,7 +266,7 @@ export const useArticles = () => {
     const status = article.fullTextStatus
     if (status === 'fetched' || status === 'failed' || status === 'skipped') return
     if (cardImageUrl(article.imageUrl)) return // already shows a picture
-    prefetched.value.add(id)
+    prefetched.value = new Set(prefetched.value).add(id)
 
     try {
       const request = $fetch<{ status: string; imageUrl: string | null }>(
@@ -286,6 +301,11 @@ export const useArticles = () => {
       .then(() => $fetch(`/api/articles/${id}`))
     promise.catch(() => warmArticles.delete(id))
     warmArticles.set(id, { at: Date.now(), promise })
+    while (warmArticles.size > WARM_MAX_ENTRIES) {
+      const oldestKey = warmArticles.keys().next().value
+      if (oldestKey === undefined) break
+      warmArticles.delete(oldestKey)
+    }
   }
 
   /** The reader's article load: a warm copy when there is one, else the network. */
@@ -327,6 +347,7 @@ export const useArticles = () => {
     fetchArticles,
     loadMoreArticles,
     markAsRead,
+    markReadLocally,
     markAllAsRead,
     prefetchArticle,
     warmArticle,

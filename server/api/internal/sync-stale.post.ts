@@ -32,10 +32,19 @@ export default defineEventHandler(async (event) => {
     `
   ).bind(cutoff, BATCH_SIZE).all()
 
-  const results: SyncResult[] = []
-  for (const feed of feeds ?? []) {
-    results.push(await syncSingleFeed(event, feed as any))
-  }
+  const settled = await Promise.allSettled(
+    (feeds ?? []).map((feed) => syncSingleFeed(event, feed as any))
+  )
+  const results: SyncResult[] = settled.map((r, i) =>
+    r.status === 'fulfilled'
+      ? r.value
+      : {
+          feedId: Number((feeds as any)[i]?.id),
+          feedTitle: String((feeds as any)[i]?.title || ''),
+          success: false,
+          error: String(r.reason?.message || r.reason || 'Unexpected sync error'),
+        }
+  )
 
   return {
     synced: results.length,

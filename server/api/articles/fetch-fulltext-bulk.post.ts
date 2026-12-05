@@ -11,7 +11,7 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 400, statusMessage: 'tag is required' })
   }
 
-  const articleLimit = Math.min(Math.max(1, Number(limit) || 20), 50)
+  const articleLimit = Math.min(Math.max(1, Number(limit) || 15), 15)
   const db = getD1(event)
 
   // Get feed IDs for this tag
@@ -22,23 +22,24 @@ export default defineEventHandler(async (event) => {
      WHERE t.user_id = ? AND t.name = ?`
   ).bind(user.id, tag).all()
 
-  const feedIds = (tagFeeds.results || []).map((row: any) => row.feed_id)
+  const feedIds = (tagFeeds.results || []).map((row: any) => Number(row.feed_id)).filter(Number.isSafeInteger)
   if (feedIds.length === 0) {
     return { results: [] }
   }
 
-  // Get pending articles under this tag
-  const placeholders = feedIds.map(() => '?').join(',')
+  // Get pending articles under this tag (stay under D1's 100-bound-param cap)
+  const inClause = feedIds.length > 90 ? feedIds.join(',') : feedIds.map(() => '?').join(',')
+  const bindParams = feedIds.length > 90 ? [articleLimit] : [...feedIds, articleLimit]
   const articles = await db.prepare(
     `SELECT a.id, a.url, a.content_key
      FROM "Article" a
      JOIN "Feed" f ON f.id = a.feed_id
-     WHERE a.feed_id IN (${placeholders})
+     WHERE a.feed_id IN (${inClause})
        AND f.kind != 'found'
        AND a.full_text_status = 'pending'
      ORDER BY a.published_at DESC
      LIMIT ?`
-  ).bind(...feedIds, articleLimit).all()
+  ).bind(...bindParams).all()
 
   const rows = articles.results || []
   const results: { articleId: number; status: string; error?: string }[] = []

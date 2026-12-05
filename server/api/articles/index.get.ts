@@ -158,7 +158,8 @@ export default defineEventHandler(async (event) => {
     }
 
     if (inProgress) {
-      where += ' AND a.is_read = 0 AND a.read_progress >= ? AND a.read_progress <= ?'
+      // Explicit `read_progress > 0` lets SQLite choose partial index idx_article_in_progress.
+      where += ' AND a.is_read = 0 AND a.read_progress > 0 AND a.read_progress >= ? AND a.read_progress <= ?'
       params.push(RESTORE_MIN, RESTORE_MAX)
     }
 
