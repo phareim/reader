@@ -92,7 +92,28 @@ CREATE TABLE IF NOT EXISTS "Article" (
   -- Filled by POST /api/internal/score-interest; boosts the deck's decay
   -- half-life, never filters or fades.
   interest REAL,
+  -- Transparent personal taste score, 0..100, NULL = unscored (migration 023).
+  taste_score REAL,
+  -- Compact JSON array of human-readable "why this surfaced" TasteReason tags.
+  taste_reasons TEXT,
+  -- Set when explicitly dismissed/skipped without reading (negative taste signal).
+  skipped_at TEXT,
+  -- Cross-source dedup pointer to the surviving canonical Article.id.
+  canonical_article_id INTEGER,
+  -- Compact JSON array of secondary sources folded into this canonical article.
+  also_in TEXT,
   UNIQUE(feed_id, guid)
+);
+
+-- Per-user transparent personal taste model (migration 023).
+CREATE TABLE IF NOT EXISTS "TasteProfile" (
+  user_id TEXT PRIMARY KEY REFERENCES "User"(id) ON DELETE CASCADE,
+  model_json TEXT NOT NULL,
+  stats_json TEXT NOT NULL,
+  overrides_json TEXT,
+  morning_threshold REAL NOT NULL DEFAULT 52,
+  trained_at TEXT NOT NULL,
+  updated_at TEXT DEFAULT (CURRENT_TIMESTAMP)
 );
 
 -- SavedArticle table
@@ -248,6 +269,9 @@ CREATE INDEX IF NOT EXISTS idx_feed_active_kind_fetched ON "Feed"(is_active, kin
 
 CREATE INDEX IF NOT EXISTS idx_article_feed_read_pub ON "Article"(feed_id, is_read, published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_article_feed_url_norm ON "Article"(feed_id, url_norm);
+CREATE INDEX IF NOT EXISTS idx_article_url_norm ON "Article"(url_norm);
+CREATE INDEX IF NOT EXISTS idx_article_canonical ON "Article"(canonical_article_id) WHERE canonical_article_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_article_unread_taste ON "Article"(is_read, canonical_article_id, taste_score DESC) WHERE is_read = 0 AND canonical_article_id IS NULL;
 CREATE INDEX IF NOT EXISTS idx_article_is_read_published_at ON "Article"(is_read, published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_article_published_at ON "Article"(published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_article_feed_id_published_at ON "Article"(feed_id, published_at);

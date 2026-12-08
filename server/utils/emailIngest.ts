@@ -79,3 +79,62 @@ export function emailGuid(messageId: string): string {
   if (id.length <= 170) return `email:${id}`
   return `email:${id.slice(0, 140)}#${fnv1a(id)}`
 }
+
+/**
+ * Extract a human-readable publication name from an RFC 2919 `List-Id` header
+ * such as `"Benedict's Newsletter" <abc123.list-id.mcsv.net>`.
+ */
+export function parseListIdName(listId: string | null | undefined): string | null {
+  if (!listId) return null
+  const m = listId.trim().match(/^"?([^"<]{2,120}?)"?\s*<[^>]+>$/)
+  if (!m?.[1]) return null
+  const name = m[1].replace(/\s+/g, ' ').trim()
+  if (!name || /^[^\s]+@[^\s]+$/.test(name)) return null
+  return name
+}
+
+/**
+ * Recover a clean newsletter/publication author when the explicit `author`
+ * field is absent: prefers explicit author → rig author → forward-block
+ * original sender → `List-Id` publication name → direct sender `fromName`
+ * (only when the mail wasn't forwarded by the user's own account) → recognizable
+ * newsletter subject prefix (`Benedict's Newsletter: No. 672`, `SWLW #732:`).
+ */
+export function inferNewsletterAuthor(opts: {
+  author?: string | null
+  rigAuthor?: string | null
+  cleanedAuthor?: string | null
+  fromName?: string | null
+  fromAddress?: string | null
+  senderEmail?: string | null
+  accountEmail?: string | null
+  listId?: string | null
+  subject?: string | null
+}): string | null {
+  const direct = opts.author?.trim() || opts.rigAuthor?.trim() || opts.cleanedAuthor?.trim()
+  if (direct) return direct.slice(0, 200)
+
+  const listName = parseListIdName(opts.listId)
+  if (listName) return listName.slice(0, 200)
+
+  const fromName = opts.fromName?.trim().replace(/^["']+|["']+$/g, '')
+  const senderLower = (opts.fromAddress || opts.senderEmail || '').toLowerCase()
+  const accountLower = (opts.accountEmail || '').toLowerCase()
+  if (
+    fromName &&
+    fromName.length >= 2 &&
+    !/^[^\s]+@[^\s]+$/.test(fromName) &&
+    (!accountLower || senderLower !== accountLower)
+  ) {
+    return fromName.slice(0, 200)
+  }
+
+  const subject = stripForwardPrefixes(opts.subject)
+  // Recognize patterns like "Benedict's Newsletter: No. 672" or "SWLW #732: ..."
+  const issueMatch = subject.match(/^([A-Za-z0-9'’.\- ]{3,42}?)\s*(?::\s*No\.?\s*\d+|#\d+\s*:)/i)
+  if (issueMatch?.[1]) {
+    return issueMatch[1].trim().slice(0, 200)
+  }
+
+  return null
+}

@@ -22,6 +22,8 @@ export interface CleanedEmail {
    * since it is literally what the sender wrote as the preview.
    */
   preheader: string | null
+  /** First real editorial image (excluding tracking pixels, icons, badges). */
+  imageUrl: string | null
 }
 
 // Invisible padding characters newsletters stuff into preheaders.
@@ -164,6 +166,50 @@ function removeNavRows(document: any): void {
   }
 }
 
+const FOOTER_BOILERPLATE_RE =
+  /(?:unsubscribe\s+from\s+this\s+list|update\s+(?:your\s+)?(?:subscription\s+)?preferences|manage\s+(?:your\s+)?(?:email\s+)?(?:subscription|preferences)|why\s+did\s+i\s+get\s+this|you(?:'re|\s+are)\s+receiving\s+this\s+email\s+because|you(?:'re|\s+are)\s+currently\s+a\s+free\s+subscriber|forwarded\s+this\s+email\?\s*subscribe|email\s+marketing\s+powered\s+by\s+mailchimp|powered\s+by\s+(?:beehiiv|substack|mailchimp|ghost|buttondown|convertkit|kit)|start\s+writing\s+on\s+substack|read\s+in\s+(?:the\s+)?app)/i
+
+/**
+ * Remove short boilerplate footer / subscribe-chrome blocks from newsletters
+ * (Mailchimp, Substack, Beehiiv, Buttondown, Ghost). Conservative: only
+ * removes leaf/compact blocks (< 360 chars) so real article prose is safe.
+ */
+function removeNewsletterFooters(document: any): void {
+  const candidates: Element[] = Array.from(document.querySelectorAll('div, p, footer, section')) as Element[]
+  const matches = candidates.filter((el) => {
+    if (!el.isConnected) return false
+    const text = normalizeText(el.textContent)
+    if (!text || text.length > 360) return false
+    return FOOTER_BOILERPLATE_RE.test(text)
+  })
+  // Remove innermost matching blocks so an outer wrapper of the whole issue is never dropped
+  const innermost = matches.filter((el) => !matches.some((other) => other !== el && el.contains(other)))
+  for (const el of innermost) el.remove()
+}
+
+const SKIP_IMAGE_URL_RE =
+  /(?:spacer|pixel|beacon|track|open\?|\/o\/|favicon|avatar|badge|logo-small|icon[-_]|facebook|twitter|linkedin|instagram|youtube[-_]icon|tiktok|threads[-_]icon|mailchimp.*monkey|substack-app-icon)/i
+
+/**
+ * Pick the first real editorial image from an email before attributes are
+ * stripped (so width/height filters can skip tiny icons, avatars, and badges).
+ */
+function pickLeadImage(document: any): string | null {
+  for (const img of Array.from(document.querySelectorAll('img')) as Element[]) {
+    if (isTrackingPixel(img)) continue
+    const src = (img.getAttribute('src') || '').trim()
+    if (!/^https?:\/\//i.test(src)) continue
+    if (SKIP_IMAGE_URL_RE.test(src)) continue
+
+    const w = parseInt(img.getAttribute('width') || '', 10)
+    const h = parseInt(img.getAttribute('height') || '', 10)
+    if (!Number.isNaN(w) && w > 0 && w < 120) continue
+    if (!Number.isNaN(h) && h > 0 && h < 80) continue
+    return src
+  }
+  return null
+}
+
 const MEDIA_SELECTOR = 'img, video'
 
 function sweepEmptyBlocks(document: any): void {
@@ -236,6 +282,7 @@ export function cleanEmailHtml(rawHtml: string): CleanedEmail {
     for (const img of Array.from(document.querySelectorAll('img')) as Element[]) {
       if (isTrackingPixel(img)) img.remove()
     }
+    const imageUrl = pickLeadImage(document)
 
     flattenLayoutTables(document)
     stripAttributes(document)
@@ -248,6 +295,7 @@ export function cleanEmailHtml(rawHtml: string): CleanedEmail {
     }
 
     removeNavRows(document)
+    removeNewsletterFooters(document)
     sweepEmptyBlocks(document)
     collapseBrRuns(document)
     trimLeadingBreaks(body)
@@ -255,11 +303,11 @@ export function cleanEmailHtml(rawHtml: string): CleanedEmail {
     const html = body.innerHTML.replace(INVISIBLE_RE, '').trim()
     // A clean that ate everything is a failed clean.
     if (!normalizeText(html) && !/<img|<video/i.test(html)) {
-      return { html: rawHtml, author, preheader }
+      return { html: rawHtml, author, preheader, imageUrl }
     }
-    return { html, author, preheader }
+    return { html, author, preheader, imageUrl }
   } catch {
-    return { html: rawHtml, author: null, preheader: null }
+    return { html: rawHtml, author: null, preheader: null, imageUrl: null }
   }
 }
 

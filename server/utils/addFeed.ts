@@ -4,6 +4,9 @@ import { parseFeed } from '~/server/utils/feedParser'
 import { insertArticleWithContent } from '~/server/utils/article-store'
 import { lastRowId } from '~/server/utils/d1Result'
 import { runPool } from '~/server/utils/pool'
+import { normalizeUrl } from '~/server/utils/urlNormalize'
+import { findUserCrossFeedMatchesBatch, recordAlsoInOnCanonical } from '~/server/utils/dedupe'
+import { loadTasteProfile, scoreOneArticleSync } from '~/server/utils/tasteProfile'
 
 export interface AddedFeed {
   id: number
@@ -71,25 +74,63 @@ export async function addFeedForUser(event: H3Event, userId: string, url: string
 
   const maxArticles = Number(process.env.MAX_ARTICLES_PER_FEED) || 100
   const articlesToAdd = parsedFeed.items.slice(0, maxArticles)
+  const [profile, crossMatches] = await Promise.all([
+    loadTasteProfile(event, userId),
+    findUserCrossFeedMatchesBatch(
+      event,
+      userId,
+      Number(feedId),
+      articlesToAdd.map((item) => normalizeUrl(item.url)),
+    ).catch(() => new Map()),
+  ])
 
   // Items are independent (distinct guids under INSERT OR IGNORE), so insert
   // through a small pool — Workers allow ~6 simultaneous connections, and a
   // serial loop over 100 articles × 4 round trips each kept the caller
   // waiting tens of seconds.
   const CONCURRENCY = 5
-  const results = await runPool(articlesToAdd, CONCURRENCY, (item) =>
-    insertArticleWithContent(event, Number(feedId), {
+  const results = await runPool(articlesToAdd, CONCURRENCY, async (item) => {
+    const urlNorm = normalizeUrl(item.url)
+    const cross = urlNorm ? crossMatches.get(urlNorm) : undefined
+    const scored = cross
+      ? null
+      : scoreOneArticleSync(profile, {
+          feedId: Number(feedId),
+          feedTitle: parsedFeed.title,
+          feedKind: 'rss',
+          title: item.title,
+          summary: item.summary,
+          author: item.author,
+          url: item.url,
+        })
+    const res = await insertArticleWithContent(event, Number(feedId), {
       guid: item.guid,
       title: item.title,
       url: item.url,
       author: item.author,
-      content: item.content,
+      content: cross ? undefined : item.content,
       summary: item.summary,
       imageUrl: item.imageUrl,
       publishedAt: item.publishedAt,
-      fullTextComplete: item.fullTextComplete
-    }),
-  )
+      fullTextComplete: item.fullTextComplete,
+      markRead: Boolean(cross),
+      preserveReadAtNull: Boolean(cross),
+      canonicalArticleId: cross?.id,
+      tasteScore: scored?.score,
+      tasteReasons: scored?.reasons,
+    })
+    if (res.inserted && cross && res.id) {
+      await recordAlsoInOnCanonical(event, cross.id, cross.alsoIn, {
+        articleId: res.id,
+        feedId: Number(feedId),
+        feedTitle: parsedFeed.title,
+        source: null,
+        url: item.url,
+      }).catch(() => {})
+      return { inserted: false, id: res.id }
+    }
+    return res
+  })
   const articlesAdded = results.filter((r) => r.inserted).length
 
   return {

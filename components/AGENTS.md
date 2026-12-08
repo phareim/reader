@@ -14,7 +14,7 @@ Pages that mount these live in [`../pages/AGENTS.md`](../pages/AGENTS.md); pure 
 - `FeedFavicon.vue` — feed favicon (`directFaviconUrl` via gstatic faviconV2), hides cleanly on error
 
 **Workspace shell** (`components/`):
-- `WorkspaceSidebar.vue` — Juice `232px` sticky desktop navigation rail (`>960px`) & mobile slide-in drawer (`≤960px` via `useSidebar()`): brand mark, `Search ⌘K` button (opens `CommandPalette` via `useCommandPalette()`), primary nav (`Deck`, `Found` when present, `Shelf`, `Sources` with live counts), dynamic `Topics` section (up to 6 ranked/pinned active topics + `All`/`Less` toggle via `useTopics()`), library nav (`Highlights`, `Good reads`, `Discover`), and `Self-hosted` + `MCP` footer
+- `WorkspaceSidebar.vue` — Juice `232px` sticky desktop navigation rail (`>960px`) & mobile slide-in drawer (`≤960px` via `useSidebar()`): brand mark, `Search ⌘K` button (opens `CommandPalette` via `useCommandPalette()`), primary nav (`Deck`, `Found` when present, `Shelf`, `Sources` with live counts), dynamic `Topics` section (up to 6 ranked/pinned active topics + `All`/`Less` toggle via `useTopics()`), library nav (`Highlights`, `Good reads`, `Taste`, `Discover`), and `Self-hosted` + `MCP` footer
 - `TopicBar.vue` — compact horizontal topic strip mounted under the Deck topbar (`All` + dynamic top 6 / pinned topics with soft counts, fresh dots, and `+N` overflow popover with pin toggles)
 - `RoomTopbar.vue` — reusable `56px` sticky frosted `.topbar` with mobile menu button
 - `BottomBar.vue` — mobile-only (`≤960px`, hidden `>960px` via CSS) frosted dark room switcher (`Deck` / `Found` / `Shelf` / `Sources`); hidden on `/article/*`, `/login`, and signed-out doorstep
@@ -24,12 +24,13 @@ Pages that mount these live in [`../pages/AGENTS.md`](../pages/AGENTS.md); pure 
 - `ReaderComfortPopover.vue` — `Aa` popover (`Small 16px / Default 17.5px / Large 19.5px`, `Narrow 580px / Wide 660px`), persisted via `useReadingComfort()`
 - `ReaderEndFlow.vue` — primary lime `Mark as read`, secondary `Save to Shelf`, `Good read`, X / Threads share buttons, and Juice's `Up next in Deck` card
 - `ReadAloudBar.vue` — floating dark pill player with circular lime play/pause, passage skip, scrubber, `1.0× / 1.25× / 1.5× / 1.75×` playback speed toggle, and close
+- `YouTubePlayer.vue` — click-to-play privacy-enhanced 16:9 YouTube player (`youtube-nocookie.com` iframe loaded only on tap; DOMPurify still forbids all `<iframe>` in article HTML)
 
 **Card deck & Grid** (`components/stack/`, `components/grid/`):
-- `DeckScreen.vue` — full deck/grid room with sticky `.topbar`, segmented `Deck / Grid` toggle, Sync button, desktop triage bar (`Read`, `Skip`, `Elevate`, `Save`), keyboard shortcuts, and signed-out doorstep
-- `CardStack.vue` — owns deck state + `motion-v` physics (`DECK` constants in `utils/deck.ts`), peek prefetching (`deckIds[1]`), top-card reader warm-up (`WARM_DWELL_MS = 800`, 5-entry LRU), local unread adjustment on elevate (`markReadLocally`), and shared `useUndoTimer`
-- `ArticleCard.vue` — dark editorial deck card (`Roboto` 500 title, natural-color rounded lead image, `Roboto` 300 excerpt, reading time)
-- `DeckEmptyState.vue` — caught-up / no-sources card
+- `DeckScreen.vue` — full deck/grid room with sticky `.topbar`, `For you / All` surfacing toggle (`.surface-toggle`, when a `TasteProfile` exists), segmented `Deck / Grid` toggle (`.view-toggle`), Sync button, desktop triage bar (`Read`, `Skip`, `Elevate`, `Save`), keyboard shortcuts, and signed-out doorstep
+- `CardStack.vue` — owns deck state + `motion-v` physics (`DECK` constants in `utils/deck.ts`), peek prefetching (`deckIds[1]`), top-card reader warm-up (`WARM_DWELL_MS = 800`, 5-entry LRU), local unread adjustment on elevate (`markReadLocally`), skip signal firing (`recordSkip` on left/down commits), and shared `useUndoTimer`
+- `ArticleCard.vue` — dark editorial deck card (`Roboto` 500 title, quiet `"why this surfaced"` `.taste-pill` tags, natural-color rounded lead image with YouTube video badge when applicable, `Roboto` 300 excerpt, reading time)
+- `DeckEmptyState.vue` — caught-up / no-sources / morning-picks-complete card (with `Show all (N)` switch when lower-priority items remain in `All`)
 - `UndoToast.vue` — timed lime undo pill centered over `.main`
 - `ArticleGrid.vue` — responsive `max-w-5xl` survey grid (1-col phone, 2-col `md`, 3-col `xl`) with stable slot backfilling (`utils/grid.ts`), per-card horizontal swipes (`drag="x"` + `touch-action: pan-y`), infinite scroll, and `Mark all read`
 - `MiniCard.vue` — horizontal row card on phones, stacked `16:10` card on larger screens

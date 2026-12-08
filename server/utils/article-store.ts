@@ -3,6 +3,8 @@ import { storeArticleContent } from '~/server/utils/article-content'
 import { lastRowId, rowsChanged } from '~/server/utils/d1Result'
 import { normalizeUrl } from '~/server/utils/urlNormalize'
 import { indexArticleFts, prepareFtsInsert } from '~/server/utils/searchIndex'
+import { extractYouTubeVideoId, youtubeThumbnailUrl } from '~/utils/youtube'
+import type { AlsoInSource, TasteReason } from '~/types'
 
 type ArticleInsert = {
   guid: string
@@ -18,11 +20,20 @@ type ArticleInsert = {
   // the guid gets recorded (so sync paging sees the item as known) but the
   // card never surfaces as unread.
   markRead?: boolean
+  // Leave read_at NULL even when markRead is true (cross-source dedup folds
+  // should not inflate explicit reading stats).
+  preserveReadAtNull?: boolean
   // The feed body IS the article (set by per-feed rigs for link-blogs like
   // Daring Fireball, where the article URL points at the *linked* page and a
   // full-text fetch would overwrite the author's commentary with it). Inserts
   // with full_text_status='skipped' so the fetch never fires.
   fullTextComplete?: boolean
+  // Optional personal taste metadata computed at insert time (migration 023).
+  tasteScore?: number | null
+  tasteReasons?: TasteReason[] | null
+  // Optional cross-source dedup canonical pointer and secondary sources.
+  canonicalArticleId?: number | null
+  alsoIn?: AlsoInSource[] | null
 }
 
 /**
@@ -55,39 +66,85 @@ export const insertArticleWithContent = async (event: any, feedId: number, item:
     ? (item.publishedAt instanceof Date ? item.publishedAt.toISOString() : item.publishedAt)
     : null
 
-  const insert = await db.prepare(
-    `
-    INSERT OR IGNORE INTO "Article" (
-      feed_id,
-      guid,
-      title,
-      url,
-      author,
-      summary,
-      image_url,
-      published_at,
-      source,
-      url_norm,
-      is_read,
-      read_at,
-      full_text_status
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `
-  ).bind(
+  const resolvedImageUrl =
+    item.imageUrl ||
+    (() => {
+      const ytId = extractYouTubeVideoId(item.url)
+      return ytId ? youtubeThumbnailUrl(ytId) : null
+    })()
+
+  const hasExtraMeta =
+    item.tasteScore !== undefined ||
+    item.tasteReasons !== undefined ||
+    item.canonicalArticleId !== undefined ||
+    item.alsoIn !== undefined
+
+  const readAtValue = item.markRead && !item.preserveReadAtNull ? new Date().toISOString() : null
+  const baseBinds = [
     feedId,
     item.guid,
     item.title,
     item.url,
     item.author || null,
     item.summary || null,
-    item.imageUrl || null,
+    resolvedImageUrl || null,
     publishedAt,
     item.source || null,
     normalizeUrl(item.url),
     item.markRead ? 1 : 0,
-    item.markRead ? new Date().toISOString() : null,
-    item.fullTextComplete ? 'skipped' : 'pending'
-  ).run()
+    readAtValue,
+    item.fullTextComplete ? 'skipped' : 'pending',
+  ]
+
+  const insert = hasExtraMeta
+    ? await db.prepare(
+        `
+        INSERT OR IGNORE INTO "Article" (
+          feed_id,
+          guid,
+          title,
+          url,
+          author,
+          summary,
+          image_url,
+          published_at,
+          source,
+          url_norm,
+          is_read,
+          read_at,
+          full_text_status,
+          taste_score,
+          taste_reasons,
+          canonical_article_id,
+          also_in
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `
+      ).bind(
+        ...baseBinds,
+        item.tasteScore ?? null,
+        item.tasteReasons?.length ? JSON.stringify(item.tasteReasons) : null,
+        item.canonicalArticleId ?? null,
+        item.alsoIn?.length ? JSON.stringify(item.alsoIn) : null,
+      ).run()
+    : await db.prepare(
+        `
+        INSERT OR IGNORE INTO "Article" (
+          feed_id,
+          guid,
+          title,
+          url,
+          author,
+          summary,
+          image_url,
+          published_at,
+          source,
+          url_norm,
+          is_read,
+          read_at,
+          full_text_status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `
+      ).bind(...baseBinds).run()
 
   const articleId = lastRowId(insert)
   if (!rowsChanged(insert) || !articleId) {

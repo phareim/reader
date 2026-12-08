@@ -37,7 +37,7 @@
             autocapitalize="off"
             autocorrect="off"
             spellcheck="false"
-            placeholder="vg.no or https://…/feed.xml"
+            placeholder="Blog, RSS feed, or YouTube channel / video URL"
             class="juice-input flex-1"
           >
           <ActionLabel accent :disabled="adding || !newUrl" @click="add">

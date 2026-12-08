@@ -16,6 +16,7 @@ Components these compose: [`../components/AGENTS.md`](../components/AGENTS.md). 
 - `pages/discover.vue` — blogroll-graph recommendations (`via N sources`, stale quiet note, per-row `Add` and `Dismiss`, `Look now` trigger)
 - `pages/highlights.vue` — commonplace book with `#tag` filter chips (`Array.from(set)` — never `[...set]` in SFC scripts due to `vue3-jest` downleveling), Juice `.hl` quote wash, `.note-card` notes, `In SFL` badge, and `Remove`
 - `pages/good-reads.vue` — starred articles list with `Remove`
+- `pages/taste.vue` — transparent personal taste room (`/taste`): signal counts, morning feed selectivity (`Relaxed 42+` / `Balanced 52+` / `Focused 62+`), live top morning picks preview, manual keyword boost/mute rules, feed affinity with Boost/Mute toggles, learned keywords & SFL themes, writers, SFL domains, and `Retrain now` trigger
 - `pages/search.vue` — full-text search powered by `useArticleSearch` (`GET /api/search`, 250ms debounce + sequence guard)
 - `pages/login.vue` — dark sign-in/sign-up card (hands over to `auth.phareim.no` on web, local form in PWA / `?direct=1`; backslash-safe redirect validation via `utils/authLogin.ts`)
 - `pages/mcp-settings.vue` — Claude Desktop MCP token management (`useToast()`, one-time token display — `/api/user/mcp-config` never re-exposes the plaintext token)

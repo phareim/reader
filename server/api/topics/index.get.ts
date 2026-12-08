@@ -56,6 +56,7 @@ export default defineEventHandler(async (event) => {
         LEFT JOIN "Article" a
           ON a.feed_id = f.id
           AND a.is_read = 0
+          AND a.canonical_article_id IS NULL
           AND NOT EXISTS (
             SELECT 1 FROM "SavedArticle" sa
             WHERE sa.article_id = a.id AND sa.user_id = t.user_id

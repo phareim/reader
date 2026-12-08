@@ -3,10 +3,20 @@ import { getD1 } from '~/server/utils/cloudflare'
 import { requireBearerSecret } from '~/server/utils/auth'
 import { resolveFoundFeed } from '~/server/utils/foundFeed'
 import { insertArticleWithContent } from '~/server/utils/article-store'
-import { stripForwardPrefixes, firstHttpLink, viewInBrowserLink, emailGuid, ingestAccountEmail } from '~/server/utils/emailIngest'
+import {
+  stripForwardPrefixes,
+  firstHttpLink,
+  viewInBrowserLink,
+  emailGuid,
+  ingestAccountEmail,
+  inferNewsletterAuthor,
+} from '~/server/utils/emailIngest'
 import { applyEmailRig } from '~/server/utils/emailRigs'
 import { cleanEmailHtml, stripTextForwardHeader } from '~/server/utils/emailClean'
 import { looksLikePlainText, paragraphize } from '~/utils/paragraphize'
+import { normalizeUrl } from '~/server/utils/urlNormalize'
+import { findCrossSourceMatch, recordAlsoInOnCanonical } from '~/server/utils/dedupe'
+import { loadTasteProfile, rescoreUnreadArticles, scoreOneArticleSync } from '~/server/utils/tasteProfile'
 
 /**
  * POST /api/internal/email-ingest — the Reader side of the
@@ -25,6 +35,9 @@ const DAILY_CAP = 20
 
 const emailIngestSchema = z.object({
   senderEmail: z.string().email(),
+  fromName: z.string().max(200).optional(),
+  fromAddress: z.string().max(320).optional(),
+  listId: z.string().max(300).optional(),
   messageId: z.string().min(1).max(1000),
   subject: z.string().max(1500).optional(),
   author: z.string().max(200).optional(),
@@ -46,7 +59,7 @@ export default defineEventHandler(async (event) => {
       data: validation.error.issues
     })
   }
-  const { senderEmail, messageId, subject, author, html, text, receivedAt } = validation.data
+  const { senderEmail, fromName, fromAddress, listId, messageId, subject, author, html, text, receivedAt } = validation.data
 
   const accountEmail = ingestAccountEmail(senderEmail, subject)
 
@@ -104,24 +117,84 @@ export default defineEventHandler(async (event) => {
         : undefined
 
     const guid = emailGuid(messageId)
+    const title = stripForwardPrefixes(subject)
+    const resolvedUrl =
+      rigged.url ||
+      viewInBrowserLink(riggedHtml) ||
+      firstHttpLink(cleaned?.html ?? riggedHtml, cleanText ?? text) ||
+      'https://reader.phareim.no/'
+    const resolvedAuthor =
+      inferNewsletterAuthor({
+        author,
+        rigAuthor: rigged.author,
+        cleanedAuthor: cleaned?.author,
+        fromName,
+        fromAddress,
+        senderEmail,
+        accountEmail: config.emailDefaultAccount || accountEmail,
+        listId,
+        subject,
+      }) || undefined
+    const resolvedSummary =
+      cleaned?.preheader ||
+      (cleanText ? cleanText.replace(/\s+/g, ' ').trim().slice(0, 280) : undefined)
+    const publishedAt = receivedAt || new Date().toISOString()
+
+    // Cross-source dedup (e.g. a Substack essay arriving via both RSS and email).
+    // Ignores the fallback reader.phareim.no/ filler URL automatically.
+    const urlNorm = normalizeUrl(resolvedUrl)
+    const cross = await findCrossSourceMatch(event, {
+      userId: user.id,
+      incomingFeedId: feedId,
+      urlNorm,
+      title,
+      publishedAt,
+    }).catch(() => null)
+
+    const profile = !cross ? await loadTasteProfile(event, user.id) : null
+    const scored = scoreOneArticleSync(profile, {
+      feedId,
+      feedTitle: 'Found',
+      feedKind: 'found',
+      title,
+      summary: resolvedSummary,
+      author: resolvedAuthor,
+      url: resolvedUrl,
+      source: 'email',
+    })
+
     const insert = await insertArticleWithContent(event, feedId, {
       guid,
-      title: stripForwardPrefixes(subject),
-      // No canonical URL exists for an email; the rig's pick beats the
-      // newsletter's own "view in browser" link beats the first body
-      // link. The generic lookups run on the RIGGED html (tracking links
-      // unwrapped) rather than the cleaned one — the cleaner removes nav
-      // rows, and "View Online" usually lives in one.
-      url: rigged.url || viewInBrowserLink(riggedHtml) || firstHttpLink(cleaned?.html ?? riggedHtml, cleanText ?? text) || 'https://reader.phareim.no/',
-      author: author || rigged.author || cleaned?.author || undefined,
-      content,
-      // The newsletter's hidden preview line is the summary the sender
-      // wrote; the cleaned text part is the fallback.
-      summary: cleaned?.preheader
-        || (cleanText ? cleanText.replace(/\s+/g, ' ').trim().slice(0, 280) : undefined),
-      publishedAt: receivedAt || new Date().toISOString(),
-      source: 'email'
+      title,
+      url: resolvedUrl,
+      author: resolvedAuthor,
+      content: cross ? undefined : content,
+      summary: resolvedSummary,
+      imageUrl: cleaned?.imageUrl || undefined,
+      publishedAt,
+      source: 'email',
+      markRead: Boolean(cross),
+      preserveReadAtNull: Boolean(cross),
+      canonicalArticleId: cross?.id,
+      tasteScore: scored?.score,
+      tasteReasons: scored?.reasons,
     })
+
+    if (insert.inserted && cross && insert.id) {
+      await recordAlsoInOnCanonical(event, cross.id, cross.alsoIn, {
+        articleId: insert.id,
+        feedId,
+        feedTitle: resolvedAuthor ? `${resolvedAuthor} (Newsletter)` : 'Newsletter',
+        source: 'email',
+        url: resolvedUrl,
+      }).catch(() => {})
+      if (!cross.isRead) {
+        const p = await loadTasteProfile(event, user.id)
+        if (p) {
+          await rescoreUnreadArticles(event, user.id, p, { articleIds: [cross.id] }).catch(() => {})
+        }
+      }
+    }
 
     let articleId = insert.id
     if (!insert.inserted) {

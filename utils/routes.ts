@@ -14,6 +14,7 @@ export const RESERVED_ROUTES = new Set([
   'search',
   'shelf',
   'sources',
+  'taste',
 ])
 
 /**

@@ -12,6 +12,8 @@ import { getAuthenticatedUser } from '~/server/utils/auth'
 import { addFeedForUser } from '~/server/utils/addFeed'
 import { discoverFeeds } from '~/server/utils/feedDiscovery'
 import { extractArticleMetadata } from '~/server/utils/articleExtractor'
+import { captureYouTubeVideo } from '~/server/utils/youtubeCapture'
+import { directYouTubeFeedUrl, extractYouTubeVideoId } from '~/utils/youtube'
 
 function feedResponse(result: Awaited<ReturnType<typeof addFeedForUser>>) {
   if (result.existing) {
@@ -48,6 +50,32 @@ export default defineEventHandler(async (event) => {
   const normalizedUrl = /^https?:\/\//i.test(url.trim()) ? url.trim() : `https://${url.trim()}`
 
   try {
+    // ====================================
+    // STEP 0: Clean YouTube video or direct channel/playlist capture
+    // ====================================
+    if (extractYouTubeVideoId(normalizedUrl)) {
+      const yt = await captureYouTubeVideo(normalizedUrl)
+      if (yt) {
+        return {
+          type: 'article_detected' as const,
+          message: 'YouTube video captured — save it to your Reader?',
+          article: {
+            title: yt.title,
+            url: yt.url,
+            description: yt.description,
+            author: yt.author,
+            content: yt.content,
+            imageUrl: yt.imageUrl,
+          },
+        }
+      }
+    }
+
+    const ytDirect = directYouTubeFeedUrl(normalizedUrl)
+    if (ytDirect) {
+      return feedResponse(await addFeedForUser(event, user.id, ytDirect.feedUrl))
+    }
+
     // ====================================
     // STEP 1: Try the URL as a direct feed
     // ====================================

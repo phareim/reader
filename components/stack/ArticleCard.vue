@@ -9,6 +9,18 @@
         <MonoLabel class="shrink-0">{{ relativeDate }}</MonoLabel>
       </div>
       <h2 class="article-card-title mt-3 font-reading font-medium text-ink">{{ article.title }}</h2>
+      <div v-if="visibleReasons.length" class="mt-2.5 flex flex-wrap items-center gap-1.5" aria-label="Why this surfaced">
+        <span
+          v-for="reason in visibleReasons"
+          :key="reason.code + reason.label"
+          class="taste-pill"
+          :class="{ 'taste-pill--strong': isStrongReason(reason) }"
+          :title="reasonTooltip(reason)"
+        >
+          <span v-if="isStrongReason(reason)" class="taste-pill-dot" aria-hidden="true" />
+          <span class="truncate">{{ reason.label }}</span>
+        </span>
+      </div>
       <HairlineRule class="mt-4" />
     </header>
 
@@ -23,6 +35,12 @@
         draggable="false"
         @error="failedImage = image"
       >
+      <span v-if="isYouTube" class="yt-card-badge" aria-label="YouTube video">
+        <svg class="h-3 w-3" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <polygon points="7 4 20 12 7 20 7 4" />
+        </svg>
+        <span>Video</span>
+      </span>
     </div>
 
     <div class="flex min-h-0 flex-1 flex-col px-5 py-4 sm:px-6 sm:pb-5">
@@ -39,10 +57,11 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import type { Article } from '~/types'
+import type { Article, TasteReason } from '~/types'
 import { cardImageUrl, excerpt, readingTimeMinutes } from '~/utils/cardData'
 import { formatRelativeDate } from '~/utils/formatDate'
 import { IMAGE_WIDTH, proxiedImage } from '~/utils/imageProxy'
+import { extractYouTubeVideoId } from '~/utils/youtube'
 
 const props = defineProps<{ article: Article; priority?: boolean }>()
 const failedImage = ref<string | null>(null)
@@ -50,6 +69,38 @@ const image = computed(() => {
   const url = cardImageUrl(props.article.imageUrl)
   return url === failedImage.value ? null : url
 })
+const isYouTube = computed(() => Boolean(extractYouTubeVideoId(props.article.url)))
+const visibleReasons = computed<TasteReason[]>(() => {
+  const reasons = (props.article.tasteReasons || []).filter((r) => r.impact >= 0)
+  if (reasons.length > 0) return reasons.slice(0, 2)
+  // Fall back cleanly to capture-origin badges even before first taste training
+  const fallback: TasteReason[] = []
+  if (props.article.alsoIn?.length) {
+    const first = props.article.alsoIn[0]
+    fallback.push({
+      code: 'cross_source',
+      label: props.article.alsoIn.length === 1 ? `Also in ${first.feedTitle}` : `In ${props.article.alsoIn.length + 1} sources`,
+      impact: 0.55,
+    })
+  }
+  if (props.article.source === 'email') {
+    fallback.push({ code: 'newsletter', label: 'Newsletter', impact: 0.3 })
+  }
+  if (isYouTube.value && fallback.length < 2) {
+    fallback.push({ code: 'video', label: 'YouTube', impact: 0.15 })
+  }
+  return fallback.slice(0, 2)
+})
+const STRONG_CODES = new Set(['cross_source', 'sfl_domain', 'sfl_topic', 'user_boost', 'feed_favorite', 'author_match'])
+function isStrongReason(r: TasteReason): boolean {
+  return STRONG_CODES.has(r.code) || (props.article.tasteScore != null && props.article.tasteScore >= 72)
+}
+function reasonTooltip(r: TasteReason): string {
+  const parts: string[] = []
+  if (r.detail) parts.push(r.detail)
+  if (props.article.tasteScore != null) parts.push(`Taste score ${Math.round(props.article.tasteScore)}/100`)
+  return parts.join(' · ') || r.label
+}
 const excerptText = computed(() =>
   excerpt(props.article.content || props.article.summary, 600),
 )

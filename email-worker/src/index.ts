@@ -61,6 +61,13 @@ export default {
 
     const payload = {
       senderEmail: sender,
+      fromName: typeof parsed.from?.name === 'string' && parsed.from.name.trim()
+        ? parsed.from.name.trim().slice(0, 200)
+        : undefined,
+      fromAddress: typeof parsed.from?.address === 'string' && parsed.from.address.trim()
+        ? parsed.from.address.trim().toLowerCase().slice(0, 320)
+        : undefined,
+      listId: message.headers.get('list-id')?.trim().slice(0, 300) || undefined,
       messageId:
         parsed.messageId || message.headers.get('message-id') || crypto.randomUUID(),
       subject: parsed.subject || undefined,

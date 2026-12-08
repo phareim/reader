@@ -2,6 +2,12 @@ import { getAuthenticatedUser } from '~/server/utils/auth'
 import { getD1 } from '~/server/utils/cloudflare'
 import { RESTORE_MIN, RESTORE_MAX } from '~/utils/readingPosition'
 import { DECAY } from '~/utils/decay'
+import {
+  TASTE_DEFAULTS,
+  diversifyFeedOrder,
+  parseAlsoIn,
+  parseTasteReasons,
+} from '~/utils/tasteModel'
 
 // SQL mirror of utils/decay.ts decayAge/hasFaded — age in hours over the
 // feed's half-life (NULL/0 and the ∞ sentinel fall back to the default for
@@ -10,11 +16,13 @@ import { DECAY } from '~/utils/decay'
 const AGE_HOURS = `(julianday('now') - julianday(COALESCE(a.published_at, a.created_at))) * 24.0`
 const HALF_LIFE_HOURS = `COALESCE(NULLIF(NULLIF(f.half_life_hours, 0), ${DECAY.FOREVER_HOURS}), ${DECAY.DEFAULT_HALF_LIFE_HOURS})`
 // Gentle re-rank from the TypeSafe interest score (server/utils/interest.ts,
-// migration 021): 0.75..1.25, unscored (NULL) is neutral 1.0. Mirrors
-// utils/decay.ts interestBoost — change in lockstep. Ordering only: the fade
-// filter below deliberately keeps using AGE_HOURS/HALF_LIFE_HOURS un-boosted.
+// migration 021): 0.75..1.25, unscored (NULL) is neutral 1.0.
 const INTEREST_BOOST = `(0.75 + 0.25 * COALESCE(a.interest, 1))`
-const DECAY_AGE = `${AGE_HOURS} / (${HALF_LIFE_HOURS} * ${INTEREST_BOOST})`
+// Personal taste multiplier (utils/decay.ts tasteBoost, migration 023):
+// 0.45..1.80 from taste_score (0..100), falling back to INTEREST_BOOST when
+// unscored. Ordering only — the fade filter stays un-boosted.
+const TASTE_BOOST = `CASE WHEN a.taste_score IS NOT NULL THEN (0.45 + 1.35 * (a.taste_score / 100.0)) ELSE ${INTEREST_BOOST} END`
+const DECAY_AGE = `${AGE_HOURS} / (${HALF_LIFE_HOURS} * ${TASTE_BOOST})`
 // Feed ids are bound up to this many; the query binds a handful of other
 // values too, and D1 caps a statement at 100 bound parameters.
 const MAX_BOUND_FEED_IDS = 90
@@ -38,6 +46,10 @@ export default defineEventHandler(async (event) => {
   // fade articles past the horizon. Never combined with inProgress — the
   // "Continue reading" strip must not lose a half-read article.
   const decay = query.decay === 'true' && !inProgress
+  // Optional surfacing filter (`morning` | `all`): applies only to unread
+  // decay views without a single-feed filter so opening a specific feed
+  // always shows every item in it.
+  const surfaceParam = query.surface === 'morning' || query.surface === 'all' ? query.surface : undefined
   // Clamped at both ends: a negative LIMIT means "no limit" to SQLite.
   const limit = Math.min(Math.max(parseInt(query.limit as string) || 50, 1), 200)
   const offset = parseInt(query.offset as string) || 0
@@ -148,6 +160,12 @@ export default defineEventHandler(async (event) => {
       params.push(isRead ? 1 : 0)
     }
 
+    // Suppress cross-source duplicate tombstones from unread/default feeds
+    // (their signal is already rolled into the canonical row's `also_in`).
+    if (isRead !== true) {
+      where += ' AND a.canonical_article_id IS NULL'
+    }
+
     if (isStarred !== undefined) {
       where += ' AND a.is_starred = 1'
     }
@@ -168,6 +186,38 @@ export default defineEventHandler(async (event) => {
       // NULL/unparseable date makes julianday NULL — keep those rows rather
       // than silently losing them.
       where += ` AND (f.kind != 'rss' OR f.half_life_hours = ${DECAY.FOREVER_HOURS} OR julianday(COALESCE(a.published_at, a.created_at)) IS NULL OR ${AGE_HOURS} < ${HALF_LIFE_HOURS} * ${DECAY.FADE_HORIZON})`
+    }
+
+    // Morning surfacing filter: keep only high-signal picks when the user has
+    // a trained TasteProfile and requested `surface=morning`. Single-feed views
+    // never hide items behind the morning cutoff.
+    let hasTasteProfile = false
+    let morningThreshold: number = TASTE_DEFAULTS.MORNING_THRESHOLD
+    let effectiveSurface: 'morning' | 'all' | undefined = surfaceParam
+    const baseWhereBeforeMorning = where
+    const baseParamsBeforeMorning = [...params]
+
+    if (surfaceParam && decay && feedIdParam === undefined) {
+      try {
+        const tp = await db.prepare(
+          'SELECT morning_threshold FROM "TasteProfile" WHERE user_id = ?'
+        ).bind(user.id).first<{ morning_threshold: number | null }>()
+        if (tp) {
+          hasTasteProfile = true
+          if (typeof tp.morning_threshold === 'number' && Number.isFinite(tp.morning_threshold)) {
+            morningThreshold = tp.morning_threshold
+          }
+        }
+      } catch {
+        // Table not migrated yet or mock DB without TasteProfile — fail soft
+      }
+
+      if (surfaceParam === 'morning' && hasTasteProfile) {
+        where += ` AND (a.taste_score IS NULL OR a.taste_score >= ? OR (f.kind != 'rss' AND a.taste_score >= 30) OR a.also_in IS NOT NULL OR a.interest >= 1.35)`
+        params.push(morningThreshold)
+      } else if (surfaceParam === 'morning' && !hasTasteProfile) {
+        effectiveSurface = 'all'
+      }
     }
 
     // In-progress rows order by most recently touched (pre-013 positions
@@ -201,8 +251,13 @@ export default defineEventHandler(async (event) => {
         a.is_starred,
         a.read_at,
         a.read_progress,
+        a.source,
+        a.taste_score,
+        a.taste_reasons,
+        a.also_in,
         f.title AS feed_title,
-        f.favicon_url AS feed_favicon
+        f.favicon_url AS feed_favicon,
+        f.kind AS feed_kind
       FROM "Article" a
       JOIN "Feed" f ON f.id = a.feed_id
       WHERE ${where}
@@ -214,8 +269,8 @@ export default defineEventHandler(async (event) => {
     const rows = (articlesResult.results || []) as any[]
     const hasMore = rows.length > limit
 
-    return {
-      articles: rows.slice(0, limit).map((article: any) => ({
+    let mapped = rows.slice(0, limit).map((article: any) => {
+      const base: Record<string, any> = {
         id: article.id,
         feedId: article.feed_id,
         feedTitle: article.feed_title,
@@ -232,10 +287,58 @@ export default defineEventHandler(async (event) => {
         isRead: Boolean(article.is_read),
         isStarred: Boolean(article.is_starred),
         readAt: article.read_at,
-        readProgress: article.read_progress ?? 0
-      })),
-      hasMore
+        readProgress: article.read_progress ?? 0,
+      }
+      if (article.feed_kind != null) base.feedKind = article.feed_kind
+      if (article.source != null) base.source = article.source
+      if (article.taste_score != null) base.tasteScore = Number(article.taste_score)
+      const reasons = parseTasteReasons(article.taste_reasons)
+      if (reasons.length > 0) base.tasteReasons = reasons
+      const alsoIn = parseAlsoIn(article.also_in)
+      if (alsoIn.length > 0) base.alsoIn = alsoIn
+      return base
+    })
+
+    // Gentle feed diversity on the first page of morning/curated Deck so one
+    // high-volume feed never claims more than 2 consecutive top slots.
+    if (effectiveSurface === 'morning' && offset === 0 && mapped.length > 2) {
+      mapped = diversifyFeedOrder(mapped, TASTE_DEFAULTS.MAX_CONSECUTIVE_PER_FEED)
     }
+
+    const response: Record<string, any> = {
+      articles: mapped,
+      hasMore,
+    }
+
+    if (surfaceParam) {
+      response.surfaceMode = effectiveSurface
+      response.hasTasteProfile = hasTasteProfile
+      response.morningThreshold = morningThreshold
+      // Only compute the lower-priority hidden count when near/at the end of
+      // the morning picks so normal full pages cost zero extra D1 reads.
+      if (effectiveSurface === 'morning' && hasTasteProfile && !hasMore && mapped.length < 15) {
+        try {
+          const hidden = await db.prepare(
+            `
+            SELECT COUNT(*) AS n
+            FROM "Article" a
+            JOIN "Feed" f ON f.id = a.feed_id
+            WHERE ${baseWhereBeforeMorning}
+              AND a.taste_score IS NOT NULL
+              AND a.taste_score < ?
+              AND NOT (f.kind != 'rss' AND a.taste_score >= 30)
+              AND a.also_in IS NULL
+              AND COALESCE(a.interest, 0) < 1.35
+            `,
+          ).bind(...baseParamsBeforeMorning, morningThreshold).first<{ n: number }>()
+          response.filteredOutCount = Number(hidden?.n ?? 0)
+        } catch {
+          response.filteredOutCount = 0
+        }
+      }
+    }
+
+    return response
   } catch (error: any) {
     if (error.statusCode) {
       throw error

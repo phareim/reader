@@ -29,6 +29,7 @@ Every unit is vendored under `scripts/systemd/`; whether it runs depends on whet
 | `reader-sync-stale.timer` (every 10 min) | `sync-stale.mjs` |
 | `reader-sources-sync.timer` (07/19:30) | `sync-sources.mjs` |
 | `reader-score-interest.timer` (every 30 min) | `score-interest.mjs` |
+| `reader-train-taste.timer` (05:30 daily + every 3 h) | `train-taste.mjs` |
 | `sleeper-articles-sync.timer` (08/20:20) | `sleeper-articles-sync.mjs` |
 | `reader-discover-crawl.timer` (every 6 h) | `discover-crawl.mjs` |
 | `reader-rest-faded.timer` (03:20) | `rest-faded.mjs` |

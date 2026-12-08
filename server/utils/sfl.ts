@@ -177,6 +177,73 @@ export async function tagIdea(cfg: SflConfig, ideaId: string, tagId: string): Pr
   }
 }
 
+export interface SflIdeaSummary {
+  id: string
+  type: string
+  title: string | null
+  url: string | null
+  summary: string | null
+  createdAt: number | string | null
+}
+
+/**
+ * Optional SFL config lookup that returns null instead of throwing 503 when
+ * SFL is unconfigured (used by taste-model training so non-personal or local
+ * installs fail soft cleanly).
+ */
+export function getOptionalSflConfig(event: H3Event): SflConfig | null {
+  const config = useRuntimeConfig(event)
+  if (!config.sflApiUrl || !config.sflApiKey) return null
+  return { url: config.sflApiUrl, key: config.sflApiKey }
+}
+
+/**
+ * Fetch recent human-saved SFL ideas (pages, quotes, videos, tweets) for
+ * training the personal taste model. Fails soft to an empty array on any
+ * error so an SFL outage never blocks taste training.
+ */
+export async function listRecentIdeas(
+  cfg: SflConfig,
+  opts: { types?: string[]; perTypeLimit?: number } = {},
+): Promise<SflIdeaSummary[]> {
+  const types = opts.types ?? ['page', 'quote', 'video', 'tweet']
+  const limit = Math.min(Math.max(opts.perTypeLimit ?? 80, 1), 100)
+  const out: SflIdeaSummary[] = []
+  const seen = new Set<string>()
+
+  await Promise.all(
+    types.map(async (type) => {
+      try {
+        const res = await fetch(
+          `${cfg.url.replace(/\/$/, '')}/api/ideas?type=${encodeURIComponent(type)}&limit=${limit}`,
+          {
+            headers: { Authorization: `Bearer ${cfg.key}` },
+            signal: AbortSignal.timeout(10_000),
+          },
+        )
+        if (!res.ok) return
+        const body = await res.json() as { ideas?: Array<Record<string, any>> }
+        for (const idea of body?.ideas || []) {
+          if (!idea?.id || seen.has(idea.id)) continue
+          seen.add(idea.id)
+          out.push({
+            id: String(idea.id),
+            type: String(idea.type || type),
+            title: typeof idea.title === 'string' ? idea.title : null,
+            url: typeof idea.url === 'string' ? idea.url : null,
+            summary: typeof idea.summary === 'string' ? idea.summary : null,
+            createdAt: idea.created_at ?? idea.createdAt ?? null,
+          })
+        }
+      } catch {
+        // Fail soft per type
+      }
+    }),
+  )
+
+  return out
+}
+
 export async function deleteIdea(cfg: SflConfig, ideaId: string): Promise<void> {
   let res: Response
   try {

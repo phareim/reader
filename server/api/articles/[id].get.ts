@@ -1,6 +1,7 @@
 import { getD1 } from '~/server/utils/cloudflare'
 import { fetchArticleContent, fetchSavedArticleNote } from '~/server/utils/article-content'
 import { getAuthenticatedUser } from '~/server/utils/auth'
+import { parseAlsoIn, parseTasteReasons } from '~/utils/tasteModel'
 
 export default defineEventHandler(async (event) => {
   const db = getD1(event)
@@ -106,6 +107,10 @@ export default defineEventHandler(async (event) => {
     feedTitle: article.feed_title,
     feedKind: article.feed_kind,
     feedFaviconUrl: article.feed_favicon_url,
+    source: article.source ?? null,
+    tasteScore: article.taste_score != null ? Number(article.taste_score) : null,
+    tasteReasons: parseTasteReasons(article.taste_reasons),
+    alsoIn: parseAlsoIn(article.also_in),
     savedId: savedArticle?.id,
     isGoodRead: !!goodRead,
     note,

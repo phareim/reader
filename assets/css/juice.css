@@ -1193,3 +1193,176 @@ body {
     height: 52px;
   }
 }
+
+/* ── Taste Reason Pills, Cross-Source Strip & YouTube Player ───────────── */
+.taste-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg-pill);
+  border: 1px solid var(--rule-segment);
+  color: var(--ink-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+}
+
+.taste-pill--compact {
+  padding: 1px 7px;
+  font-size: 10.5px;
+  line-height: 15px;
+}
+
+.taste-pill--strong {
+  background: rgba(213, 247, 119, 0.09);
+  border-color: rgba(213, 247, 119, 0.28);
+  color: var(--accent-dot);
+}
+
+.taste-pill--muted {
+  color: var(--ink-byline);
+  border-color: var(--rule-card);
+}
+
+.taste-pill-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent-dot);
+  flex-shrink: 0;
+}
+
+.taste-score-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: rgba(213, 247, 119, 0.12);
+  border: 1px solid rgba(213, 247, 119, 0.32);
+  color: var(--accent-dot);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.also-in-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-well);
+  border: 1px solid var(--rule-card);
+}
+
+.also-in-item + .also-in-item::before {
+  content: '·';
+  margin-right: 8px;
+  color: var(--ink-byline);
+}
+
+.yt-card-badge {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(12, 11, 13, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--ink-primary);
+  font-size: 11px;
+  font-weight: 500;
+  backdrop-filter: blur(6px);
+}
+
+.yt-card-badge--sm {
+  left: 6px;
+  bottom: 6px;
+  padding: 4px;
+}
+
+.yt-player {
+  margin: 0 0 32px;
+  border-radius: var(--radius-img);
+  overflow: hidden;
+  border: 1px solid var(--rule-card);
+  background: var(--bg-well);
+}
+
+.yt-player-frame,
+.yt-player-poster {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+}
+
+.yt-player-frame iframe {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.yt-player-poster {
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.yt-player-poster img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 220ms ease;
+}
+
+.yt-player-poster:hover img {
+  transform: scale(1.02);
+}
+
+.yt-player-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(12, 11, 13, 0.55), rgba(12, 11, 13, 0.15));
+}
+
+.yt-play-pill {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--accent-lime);
+  color: var(--accent-lime-ink);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+.yt-player-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 14px;
+  border-top: 1px solid var(--rule-card);
+}

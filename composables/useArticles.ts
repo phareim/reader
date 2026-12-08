@@ -38,6 +38,11 @@ export const useArticles = () => {
   // Skips past a stale window stretch after an all-duplicate page (new
   // arrivals shifted the unread window right under us) — see utils/grid.ts.
   const extraOffset = useState<number>('articlesExtraOffset', () => 0)
+  // Personal taste surfacing metadata returned by GET /api/articles?surface=...
+  const filteredOutCount = useState<number>('articlesFilteredOutCount', () => 0)
+  const hasTasteProfile = useState<boolean>('articlesHasTasteProfile', () => false)
+  const morningThreshold = useState<number>('articlesMorningThreshold', () => 52)
+  const effectiveSurfaceMode = useState<'morning' | 'all'>('articlesEffectiveSurface', () => 'all')
 
   const selectedArticle = computed(() =>
     articles.value.find(a => a.id === selectedArticleId.value)
@@ -74,6 +79,10 @@ export const useArticles = () => {
       // Half-life mode: the unread entrance orders by age-in-half-lives and
       // lets articles past the fade horizon rest (see utils/decay.ts).
       params.decay = 'true'
+      if (q.feedId === undefined) {
+        const surfaceApi = typeof useSurfaceMode === 'function' ? useSurfaceMode() : null
+        params.surface = surfaceApi?.surfaceMode.value ?? 'morning'
+      }
     }
 
     // Exclude saved articles from feed views
@@ -102,6 +111,16 @@ export const useArticles = () => {
       hasMore.value = response.hasMore
       lastQuery.value = query
       extraOffset.value = 0
+      filteredOutCount.value = response.filteredOutCount ?? 0
+      if (typeof response.hasTasteProfile === 'boolean') {
+        hasTasteProfile.value = response.hasTasteProfile
+      }
+      if (typeof response.morningThreshold === 'number') {
+        morningThreshold.value = response.morningThreshold
+      }
+      if (response.surfaceMode) {
+        effectiveSurfaceMode.value = response.surfaceMode
+      }
     } catch (err: any) {
       if (err?.statusCode === 404 && (tag || feedId !== undefined)) throw err
       error.value = err.message || 'Failed to fetch articles'
@@ -178,6 +197,13 @@ export const useArticles = () => {
       error.value = err.message || 'Failed to update article'
       throw err
     }
+  }
+
+  const recordSkip = (id: number) => {
+    if (!import.meta.client) return
+    $fetch(`/api/articles/${id}/skip`, { method: 'POST' }).catch(() => {
+      // Best-effort negative taste feedback — never interrupt reading or swiping.
+    })
   }
 
   const markAllAsRead = async (feedId?: number, tag?: string) => {
@@ -344,10 +370,15 @@ export const useArticles = () => {
     total: readonly(total),
     hasMore: readonly(hasMore),
     loadingMore: readonly(loadingMore),
+    filteredOutCount: readonly(filteredOutCount),
+    hasTasteProfile: readonly(hasTasteProfile),
+    morningThreshold: readonly(morningThreshold),
+    effectiveSurfaceMode: readonly(effectiveSurfaceMode),
     fetchArticles,
     loadMoreArticles,
     markAsRead,
     markReadLocally,
+    recordSkip,
     markAllAsRead,
     prefetchArticle,
     warmArticle,

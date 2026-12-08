@@ -126,6 +126,7 @@ const baseCommands: { id: string; label: string; keys?: string; action: () => vo
   { id: 'search', label: 'Go to Search', keys: '/', action: () => navigateTo('/search') },
   { id: 'highlights', label: 'Go to Highlights', action: () => navigateTo('/highlights') },
   { id: 'good-reads', label: 'Go to Good reads', action: () => navigateTo('/good-reads') },
+  { id: 'taste', label: 'Go to Taste', action: () => navigateTo('/taste') },
   { id: 'discover', label: 'Go to Discover', action: () => navigateTo('/discover') },
   { id: 'view-deck', label: 'View as Deck', action: () => setViewMode('deck') },
   { id: 'view-grid', label: 'View as Grid', action: () => setViewMode('grid') },

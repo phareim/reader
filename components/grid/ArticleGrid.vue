@@ -43,7 +43,7 @@
         </div>
 
         <div v-if="slotArticles.length === 0" class="flex h-full items-center justify-center">
-          <DeckEmptyState />
+          <DeckEmptyState :filtered-out-count="filteredOutCount" @show-all="emit('showAll')" />
         </div>
       </div>
     </div>
@@ -67,11 +67,12 @@ const props = defineProps<{
   hasMore: boolean
   loadingMore: boolean
   markingAll?: boolean
+  filteredOutCount?: number
 }>()
-const emit = defineEmits<{ loadMore: []; markAllRead: [] }>()
+const emit = defineEmits<{ loadMore: []; markAllRead: []; showAll: [] }>()
 
 const { saveArticle, unsaveArticle } = useSavedArticles()
-const { markAsRead } = useArticles()
+const { markAsRead, recordSkip } = useArticles()
 const { showError } = useToast()
 
 const slotIds = ref<number[]>(props.articles.map((a) => a.id))
@@ -156,6 +157,7 @@ async function commitCard(id: number, dir: GridDirection, vx = 0) {
     slotIds.value = slots
     if (dir === 'left') {
       markAsRead(id, true).catch(() => showError('Mark-read failed'))
+      recordSkip?.(id)
       showUndo('Read')
     } else {
       saveArticle(id).catch(() => showError('Save failed'))

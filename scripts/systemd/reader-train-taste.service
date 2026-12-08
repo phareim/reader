@@ -1,0 +1,10 @@
+[Unit]
+Description=Train Reader personal taste model and sweep cross-source duplicates
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env node %h/github/reader/scripts/train-taste.mjs
+StandardOutput=journal
+StandardError=journal

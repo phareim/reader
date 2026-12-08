@@ -152,6 +152,8 @@ export async function parseFeed(url: string): Promise<ParsedFeed> {
         mediaContent: entry['media:content'],
         mediaThumbnail: entry['media:thumbnail'],
         mediaGroup: entry['media:group'],
+        // YouTube Atom feeds place the full video description inside media:group
+        mediaDescription: rawEntryText(entry['media:group']?.['media:description']),
         enclosure: entry.enclosure,
         itunesImage: entry['itunes:image'],
         itunes: entry.itunes,
@@ -182,8 +184,9 @@ export async function parseFeed(url: string): Promise<ParsedFeed> {
           (item as any).contentEncoded ||
           (item as any).descriptionHtml ||
           item.content ||
-          item.description
-        const rawSummary = item.summary || item.description
+          item.description ||
+          (item as any).mediaDescription
+        const rawSummary = item.summary || item.description || (item as any).mediaDescription
         const safeItemUrl = sanitizeHttpUrl(item.link) || ''
 
         // Publisher HTML often carries root-/document-relative img/a URLs,

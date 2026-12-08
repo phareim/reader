@@ -58,7 +58,7 @@
 
     <!-- Empty -->
     <div v-if="deckIds.length === 0" class="absolute inset-0 z-0 flex items-center justify-center">
-      <DeckEmptyState :no-feeds="noFeeds" />
+      <DeckEmptyState :no-feeds="noFeeds" :filtered-out-count="filteredOutCount" @show-all="emit('showAll')" />
     </div>
 
     <UndoToast :visible="undoVisible" :label="undoLabel" @undo="performUndo" />
@@ -88,13 +88,13 @@ import { useUndoTimer } from '~/composables/useUndoTimer'
 // Vue casts absent boolean props to false — canElevate must default TRUE
 // or the verb dies everywhere the prop isn't threaded through.
 const props = withDefaults(
-  defineProps<{ articles: Article[]; canElevate?: boolean; noFeeds?: boolean }>(),
-  { canElevate: true }
+  defineProps<{ articles: Article[]; canElevate?: boolean; noFeeds?: boolean; filteredOutCount?: number }>(),
+  { canElevate: true, filteredOutCount: 0 }
 )
-const emit = defineEmits<{ count: [n: number] }>()
+const emit = defineEmits<{ count: [n: number]; showAll: [] }>()
 
 const { saveArticle, unsaveArticle } = useSavedArticles()
-const { markAsRead, markReadLocally, prefetchArticle, warmArticle } = useArticles()
+const { markAsRead, markReadLocally, recordSkip, prefetchArticle, warmArticle } = useArticles()
 const { elevate, unElevate } = useElevate()
 const { showError } = useToast()
 const { tick } = useHaptics()
@@ -283,6 +283,7 @@ async function commit(dir: DeckDirection, v: { vx: number; vy: number } = { vx: 
       resetCard()
       applyAdvance('left', topId)
       markAsRead(Number(topId), true).catch(() => showError('Mark-read failed'))
+      recordSkip?.(Number(topId))
       showUndo('Read')
     } else if (dir === 'right') {
       await flingOff('right', v.vx)
@@ -294,6 +295,7 @@ async function commit(dir: DeckDirection, v: { vx: number; vy: number } = { vx: 
       await flingOff('down', 0, v.vy)
       resetCard()
       applyAdvance('down', topId)
+      recordSkip?.(Number(topId))
     }
   } finally {
     resetCard() // idempotent safety net — the real reset happens pre-advance

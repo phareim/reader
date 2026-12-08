@@ -12,6 +12,7 @@ const PAGE_CSP = [
   "font-src 'self' https://fonts.gstatic.com data:",
   "img-src 'self' https: http: data: blob:",
   "media-src 'self' https: blob:",
+  "frame-src https://www.youtube-nocookie.com",
   "connect-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",

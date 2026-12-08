@@ -10,6 +10,16 @@
       </p>
       <ActionLabel accent @click="navigateTo('/sources')">Add a source</ActionLabel>
     </template>
+    <template v-else-if="filteredOutCount && filteredOutCount > 0">
+      <p class="max-w-xs font-reading text-base font-light leading-relaxed text-mute">
+        Caught up on today’s picks. {{ filteredOutCount }} lower-priority
+        {{ filteredOutCount === 1 ? 'item is' : 'items are' }} waiting in All.
+      </p>
+      <div class="flex flex-wrap items-center justify-center gap-2.5">
+        <ActionLabel @click="emit('showAll')">Show all ({{ filteredOutCount }})</ActionLabel>
+        <NuxtLink to="/taste" class="btn-subtle text-xs">Tune taste</NuxtLink>
+      </div>
+    </template>
     <template v-else>
       <p class="max-w-xs font-reading text-base font-light leading-relaxed text-mute">
         All caught up. The next good thing will arrive on its own time.
@@ -19,7 +29,8 @@
 </template>
 
 <script setup lang="ts">
-defineProps<{ noFeeds?: boolean }>()
+defineProps<{ noFeeds?: boolean; filteredOutCount?: number }>()
+const emit = defineEmits<{ showAll: [] }>()
 </script>
 
 <style scoped>

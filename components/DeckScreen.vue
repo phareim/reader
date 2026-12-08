@@ -28,6 +28,30 @@
 
       <div v-if="!signedOut" class="topbar-actions">
         <ClientOnly>
+          <div
+            v-if="showSurfaceToggle"
+            class="seg-control two-col surface-seg"
+            role="group"
+            aria-label="Feed ranking mode"
+          >
+            <button
+              type="button"
+              class="seg-btn surface-toggle"
+              :class="{ active: surfaceMode === 'morning' }"
+              :aria-pressed="surfaceMode === 'morning'"
+              title="Curated picks ranked by your personal taste"
+              @click="switchSurface('morning')"
+            >For you</button>
+            <button
+              type="button"
+              class="seg-btn surface-toggle"
+              :class="{ active: surfaceMode === 'all' }"
+              :aria-pressed="surfaceMode === 'all'"
+              title="All flowing unread articles"
+              @click="switchSurface('all')"
+            >All</button>
+          </div>
+
           <div class="seg-control two-col view-seg" role="group" aria-label="View mode">
             <button
               type="button"
@@ -115,7 +139,9 @@
                 :articles="deckArticles"
                 :can-elevate="personal"
                 :no-feeds="!props.tag && !props.feedId && feedsLoaded && feeds.length === 0"
+                :filtered-out-count="filteredOutCount"
                 @count="unreadCount = $event"
+                @show-all="switchSurface('all')"
               />
             </div>
 
@@ -156,8 +182,10 @@
             :has-more="hasMore"
             :loading-more="loadingMore"
             :marking-all="markingAll"
+            :filtered-out-count="filteredOutCount"
             @load-more="loadMoreArticles"
             @mark-all-read="markAllRead"
+            @show-all="switchSurface('all')"
           />
         </template>
 
@@ -179,15 +207,39 @@ import { formatTopicLabel } from '~/utils/topics'
 const props = defineProps<{ tag?: string; feedId?: number; title?: string }>()
 const emit = defineEmits<{ notFound: [] }>()
 
-const { fetchArticles, loadMoreArticles, unreadArticles, articles, total, hasMore, loadingMore, markAllAsRead } = useArticles()
+const {
+  fetchArticles,
+  loadMoreArticles,
+  unreadArticles,
+  articles,
+  total,
+  hasMore,
+  loadingMore,
+  markAllAsRead,
+  filteredOutCount: rawFilteredOutCount,
+  hasTasteProfile: rawHasTasteProfile,
+} = useArticles()
 const { fetchSavedArticleIds, savedArticleIds } = useSavedArticles()
 const { syncAll: syncFeeds, refreshFeed, feeds, ensureFeeds, fetchFeeds } = useFeeds()
 const topicsApi = typeof useTopics === 'function' ? useTopics() : null
+const surfaceApi = typeof useSurfaceMode === 'function' ? useSurfaceMode() : null
 const { viewMode, setViewMode } = useViewMode()
 const { personal, loggedIn, checked, fetchSession } = useAuth()
 const sidebar = typeof useSidebar === 'function' ? useSidebar() : null
 function toggleSidebar() {
   sidebar?.toggleSidebar()
+}
+
+const surfaceMode = computed(() => surfaceApi?.surfaceMode.value ?? 'all')
+const filteredOutCount = computed(() => rawFilteredOutCount?.value ?? 0)
+const hasTasteProfile = computed(() => Boolean(rawHasTasteProfile?.value))
+const showSurfaceToggle = computed(() => Boolean(surfaceApi && props.feedId == null && hasTasteProfile.value))
+
+async function switchSurface(mode: 'morning' | 'all') {
+  if (!surfaceApi || surfaceApi.surfaceMode.value === mode) return
+  surfaceApi.setSurfaceMode(mode)
+  await loadArticles()
+  refillDeck()
 }
 
 const headerTitle = computed(() =>
@@ -340,7 +392,12 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
   min-width: 112px;
 }
 
-.view-seg .seg-btn {
+.surface-seg {
+  min-width: 124px;
+}
+
+.view-seg .seg-btn,
+.surface-seg .seg-btn {
   padding: 5px 10px;
 }
 

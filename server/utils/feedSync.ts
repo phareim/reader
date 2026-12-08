@@ -1,6 +1,9 @@
 import { getD1 } from '~/server/utils/cloudflare'
 import { parseFeed } from '~/server/utils/feedParser'
 import { insertArticleWithContent, knownGuids } from '~/server/utils/article-store'
+import { normalizeUrl } from '~/server/utils/urlNormalize'
+import { findUserCrossFeedMatchesBatch, recordAlsoInOnCanonical } from '~/server/utils/dedupe'
+import { loadTasteProfile, rescoreUnreadArticles, scoreOneArticleSync } from '~/server/utils/tasteProfile'
 
 export interface SyncResult {
   feedId: number
@@ -58,20 +61,75 @@ export async function syncSingleFeed(event: any, feed: FeedInfo): Promise<SyncRe
     const articlesToAdd = seen.filter((item) => !known.has(item.guid))
 
     let articlesAdded = 0
-    for (const item of articlesToAdd) {
-      const result = await insertArticleWithContent(event, feed.id, {
-        guid: item.guid,
-        title: item.title,
-        url: item.url,
-        author: item.author,
-        content: item.content,
-        summary: item.summary,
-        imageUrl: item.imageUrl,
-        publishedAt: item.publishedAt,
-        fullTextComplete: item.fullTextComplete
-      })
-      if (result.inserted) {
-        articlesAdded += 1
+    if (articlesToAdd.length > 0) {
+      const [profile, feedTagRes, crossMatches] = await Promise.all([
+        loadTasteProfile(event, feed.user_id),
+        db.prepare(
+          'SELECT t.name FROM "FeedTag" ft JOIN "Tag" t ON t.id = ft.tag_id WHERE ft.feed_id = ? AND t.user_id = ?',
+        ).bind(feed.id, feed.user_id).all().catch(() => ({ results: [] })),
+        findUserCrossFeedMatchesBatch(
+          event,
+          feed.user_id,
+          feed.id,
+          articlesToAdd.map((item) => normalizeUrl(item.url)),
+        ).catch(() => new Map()),
+      ])
+
+      const feedTags = ((feedTagRes.results || []) as Array<{ name: string }>).map((r) => String(r.name))
+      const updatedCanonicals: number[] = []
+
+      for (const item of articlesToAdd) {
+        const urlNorm = normalizeUrl(item.url)
+        const cross = urlNorm ? crossMatches.get(urlNorm) : undefined
+        const scored = cross
+          ? null
+          : scoreOneArticleSync(profile, {
+              feedId: feed.id,
+              feedTitle: parsedFeed.title || feed.title,
+              feedKind: 'rss',
+              title: item.title,
+              summary: item.summary,
+              author: item.author,
+              url: item.url,
+              tags: feedTags,
+            })
+
+        const result = await insertArticleWithContent(event, feed.id, {
+          guid: item.guid,
+          title: item.title,
+          url: item.url,
+          author: item.author,
+          content: cross ? undefined : item.content,
+          summary: item.summary,
+          imageUrl: item.imageUrl,
+          publishedAt: item.publishedAt,
+          fullTextComplete: item.fullTextComplete,
+          markRead: Boolean(cross),
+          preserveReadAtNull: Boolean(cross),
+          canonicalArticleId: cross?.id,
+          tasteScore: scored?.score,
+          tasteReasons: scored?.reasons,
+        })
+        if (result.inserted) {
+          if (cross && result.id) {
+            cross.alsoIn = await recordAlsoInOnCanonical(event, cross.id, cross.alsoIn, {
+              articleId: result.id,
+              feedId: feed.id,
+              feedTitle: parsedFeed.title || feed.title,
+              source: null,
+              url: item.url,
+            })
+            if (!cross.isRead) updatedCanonicals.push(cross.id)
+          } else {
+            articlesAdded += 1
+          }
+        }
+      }
+
+      if (profile && updatedCanonicals.length > 0) {
+        await rescoreUnreadArticles(event, feed.user_id, profile, {
+          articleIds: Array.from(new Set(updatedCanonicals)),
+        }).catch(() => {})
       }
     }
 

@@ -6,7 +6,8 @@ Two kinds live here, and the difference matters.
 
 Shared across every component that calls them — the app's state layer (documented in [`../docs/architecture/state-model.md`](../docs/architecture/state-model.md)):
 
-- `useArticles` — article list, `unreadArticles`, `fetchArticles`, `loadMoreArticles`, `markAsRead` (optimistic + local unread count adjustment), `markReadLocally`, `markAllAsRead`, `prefetchArticle`, `warmArticle` (LRU-capped to 5 entries), `loadArticle`, `clearArticles`
+- `useArticles` — article list, `unreadArticles`, `fetchArticles`, `loadMoreArticles`, `markAsRead` (optimistic + local unread count adjustment), `markReadLocally`, `recordSkip` (fire-and-forget `POST /api/articles/:id/skip`), `markAllAsRead`, `prefetchArticle`, `warmArticle` (LRU-capped to 5 entries), `loadArticle`, `clearArticles`, plus morning surfacing state (`filteredOutCount`, `hasTasteProfile`, `morningThreshold`, `effectiveSurfaceMode`)
+- `useSurfaceMode` — `For you` (`'morning'`) vs `All` (`'all'`) ranking mode preference (`localStorage['reader:surfaceMode']`)
 - `useFeeds` — feed list, `feedsByTag`, `ensureFeeds()` (cached per session), `adjustUnreadCount(feedId, delta)`, `resetFeeds()`, `addFeed`, `smartAddFeed`, `deleteFeed`, `refreshFeed`, `syncAll` (paged ≤15 RSS feeds per Worker call), `updateFeedTags`, `updateFeedHalfLife`
 - `useTopics` — dynamic topic selection (`GET /api/topics` + `utils/topics.ts`), `ensureTopics()`, `fetchTopics()`, `getSelection(activeSlug?)`, `togglePin(slug)` (`localStorage['reader:pinnedTopics']`), `adjustTopicCounts(tags, delta)`, `resetTopics()`
 - `useSavedArticles` — saved article IDs (`Set`), `ensureSavedArticleIds`, `saveArticle`, `unsaveArticle`, `toggleSave`, `resetSavedArticles`

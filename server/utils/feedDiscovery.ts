@@ -1,4 +1,9 @@
 import { decodeEntities } from '~/server/utils/htmlEntities'
+import {
+  directYouTubeFeedUrl,
+  extractYouTubeChannelIdFromHtml,
+  isYouTubeChannelPageUrl,
+} from '~/utils/youtube'
 
 interface DiscoveredFeed {
   url: string
@@ -53,6 +58,19 @@ export async function discoverFeeds(url: string, opts: { maxProbes?: number } = 
     // Normalize URL
     const normalizedUrl = /^https?:\/\//i.test(url) ? url : `https://${url}`
 
+    // Direct YouTube channel (/channel/UC...) or playlist (/playlist?list=...)
+    // resolves straight to its Atom feed without fetching HTML.
+    const ytDirect = directYouTubeFeedUrl(normalizedUrl)
+    if (ytDirect) {
+      return [
+        {
+          url: ytDirect.feedUrl,
+          title: ytDirect.kind === 'playlist' ? 'YouTube Playlist' : 'YouTube Channel',
+          type: 'atom',
+        },
+      ]
+    }
+
     // Fetch the page HTML
     const timeout = Number(process.env.FETCH_TIMEOUT) || 30000
     const response = await fetch(normalizedUrl, {
@@ -105,6 +123,20 @@ export async function discoverFeeds(url: string, opts: { maxProbes?: number } = 
         title,
         type: isRss ? 'rss' : 'atom'
       })
+    }
+
+    // YouTube @handle / /c/ / /user/ channel pages sometimes omit <link rel="alternate">
+    // behind consent or compact shells — recover the UC... channelId from page JSON.
+    if (feeds.length === 0 && (isYouTubeChannelPageUrl(pageUrl) || isYouTubeChannelPageUrl(normalizedUrl))) {
+      const cid = extractYouTubeChannelIdFromHtml(html)
+      if (cid) {
+        const ytTitleMatch = html.match(/<meta\s+property=["']og:title["']\s+content=["']([^"']+)["']/i)
+        feeds.push({
+          url: `https://www.youtube.com/feeds/videos.xml?channel_id=${cid}`,
+          title: ytTitleMatch?.[1] ? decodeEntities(ytTitleMatch[1]) : 'YouTube Channel',
+          type: 'atom',
+        })
+      }
     }
 
     // If no feeds found in HTML, try common patterns

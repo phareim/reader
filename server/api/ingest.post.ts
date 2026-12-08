@@ -26,6 +26,8 @@ import { normalizeUrl } from '~/server/utils/urlNormalize'
 import { indexArticleFts } from '~/server/utils/searchIndex'
 import { resolveFoundFeed } from '~/server/utils/foundFeed'
 import { isHttpUrl } from '~/server/utils/safeUrl'
+import { findCrossSourceMatch, recordAlsoInOnCanonical } from '~/server/utils/dedupe'
+import { loadTasteProfile, rescoreUnreadArticles, scoreOneArticleSync } from '~/server/utils/tasteProfile'
 
 const httpUrlSchema = z.string().url().refine(isHttpUrl, 'URL must use http:// or https://')
 
@@ -134,17 +136,44 @@ export default defineEventHandler(async (event) => {
         ).bind(feedId, urlNorm).first<{ id: number; source: string | null }>()
       : null
 
+    const cross = !dup
+      ? await findCrossSourceMatch(event, {
+          userId: user.id,
+          incomingFeedId: feedId,
+          urlNorm,
+          title,
+          publishedAt: publishedAt || null,
+        }).catch(() => null)
+      : null
+
+    const profile = !dup && !cross ? await loadTasteProfile(event, user.id) : null
+    const scored = scoreOneArticleSync(profile, {
+      feedId,
+      feedTitle: 'Found',
+      feedKind: 'found',
+      title,
+      summary,
+      author,
+      url,
+      source,
+    })
+
+    const isDup = Boolean(dup || cross)
     const insert = await insertArticleWithContent(event, feedId, {
       guid,
       title,
       url,
       author,
-      content: dup ? undefined : content,
+      content: isDup ? undefined : content,
       summary,
       imageUrl,
       publishedAt: publishedAt || null,
       source,
-      markRead: !!dup
+      markRead: isDup,
+      preserveReadAtNull: Boolean(cross && !dup),
+      canonicalArticleId: cross?.id,
+      tasteScore: scored?.score,
+      tasteReasons: scored?.reasons,
     })
 
     if (insert.inserted && dup) {
@@ -154,6 +183,32 @@ export default defineEventHandler(async (event) => {
         existing: false,
         duplicateUrl: true,
         duplicateOf: dup.source,
+        article: { id: insert.id, url, feedId }
+      }
+    }
+
+    if (insert.inserted && cross) {
+      if (insert.id) {
+        await recordAlsoInOnCanonical(event, cross.id, cross.alsoIn, {
+          articleId: insert.id,
+          feedId,
+          feedTitle: 'Found',
+          source,
+          url,
+        }).catch(() => {})
+        if (!cross.isRead) {
+          const p = await loadTasteProfile(event, user.id)
+          if (p) {
+            await rescoreUnreadArticles(event, user.id, p, { articleIds: [cross.id] }).catch(() => {})
+          }
+        }
+      }
+      return {
+        success: true,
+        ingested: true,
+        existing: false,
+        duplicateUrl: true,
+        duplicateOf: cross.feedTitle || cross.source,
         article: { id: insert.id, url, feedId }
       }
     }

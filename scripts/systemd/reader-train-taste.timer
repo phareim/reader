@@ -1,0 +1,11 @@
+[Unit]
+Description=Train Reader personal taste model every 3 hours and before morning reading
+
+[Timer]
+OnCalendar=*-*-* 05:30:00
+OnCalendar=*-*-* 00/3:15:00
+RandomizedDelaySec=120
+Persistent=true
+
+[Install]
+WantedBy=timers.target

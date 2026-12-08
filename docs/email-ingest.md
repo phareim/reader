@@ -33,14 +33,20 @@ returns the raw input, same convention as the per-feed rigs.
 **Per-newsletter email rigs (`server/utils/emailRigs/`)** run *before* the
 generic cleaner — the email-shaped sibling of `feedRigs`. A forwarded
 newsletter arrives with the *forwarder* as sender, so rigs key on the link
-hosts inside the body (a newsletter's tracking/CDN domains are its
-fingerprint). Hooks (`pickUrl`, `author`, `body`) all fail soft to the
-generic path. First rig: **`tldr`** (tldr.tech, all verticals) — unwraps
-every `tracking.tldrnewsletter.com/CL0/` redirect to its real target
-(pure string work, no fetches), picks the unwrapped web-version link as
-the card URL, and sets author `TLDR`. Order in the endpoint: rig →
-`cleanEmailHtml` → insert; the rig's `pickUrl` beats `viewInBrowserLink`
-beats `firstHttpLink`.
+hosts inside the body (matching exact hosts and subdomains like
+`us6.list-manage.com` or `*.substack.com`). Hooks (`pickUrl`, `author`, `body`)
+all fail soft to the generic path. Current rigs: **`tldr`** (unwraps `/CL0/`
+redirects, picks web-version URL, sets author `TLDR`), **`substack`** (folds
+`open.substack.com` & strips referral params so emailed issues dedupe cleanly
+against RSS/bookmarks), **`beehiiv`** (unwraps query redirects & picks web post
+URL), and **`mailchimp`** (decodes base64 `click.mailchimp.com` redirects &
+prefers `mailchi.mp`/`campaign-archive.com` links). `cleanEmailHtml` also
+extracts the first real editorial lead image (skipping pixels, icons, and social
+badges) and strips unsubscribe/preference footer blocks; `email-worker` forwards
+`fromName`, `fromAddress`, and `List-Id` so `inferNewsletterAuthor` recovers the
+publication name even on direct subscriptions. Order in the endpoint: rig →
+`cleanEmailHtml` → cross-source dedup → taste score → insert; the rig's
+`pickUrl` beats `viewInBrowserLink` beats `firstHttpLink`.
 
 One special sender: Gmail's forward-to-this-address **verification mail**
 arrives from `forwarding-noreply@google.com` with the Gmail account being

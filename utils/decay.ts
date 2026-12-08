@@ -69,6 +69,24 @@ export function interestBoost(interest: number | null | undefined): number {
   return 0.75 + 0.25 * score
 }
 
+/**
+ * Half-life multiplier driven by the personal taste score (0..100, migration
+ * 023). Ranges 0.45..1.80: high-taste articles stay surfaced ~4× longer than
+ * low-taste noise, while unscored articles gracefully fall back to
+ * `interestBoost(interest)`. Mirrored in `server/api/articles/index.get.ts`'s
+ * `TASTE_BOOST` SQL fragment — keep in lockstep.
+ */
+export function tasteBoost(
+  tasteScore: number | null | undefined,
+  interest?: number | null,
+): number {
+  if (tasteScore != null && Number.isFinite(tasteScore)) {
+    const clamped = Math.min(100, Math.max(0, tasteScore))
+    return 0.45 + 1.35 * (clamped / 100)
+  }
+  return interestBoost(interest)
+}
+
 /** True once an article is past the fade horizon. The ∞ pace never fades. */
 export function hasFaded(
   publishedAt: string | number | null | undefined,

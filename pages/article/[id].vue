@@ -38,9 +38,48 @@
         </div>
 
         <h1 class="article-title">{{ article.title }}</h1>
+
+        <div v-if="readerReasons.length || article.alsoIn?.length" class="mt-4 flex flex-wrap items-center gap-2">
+          <NuxtLink
+            v-for="reason in readerReasons"
+            :key="reason.code + reason.label"
+            to="/taste"
+            class="taste-pill"
+            :class="{ 'taste-pill--strong': reason.impact >= 0.35 }"
+            :title="reason.detail || reason.label"
+          >
+            <span v-if="reason.impact >= 0.35" class="taste-pill-dot" aria-hidden="true" />
+            <span>{{ reason.label }}</span>
+          </NuxtLink>
+          <span v-if="article.tasteScore != null" class="text-[11.5px] text-mute tabular-nums">
+            Taste {{ Math.round(article.tasteScore) }}
+          </span>
+        </div>
+
+        <div v-if="article.alsoIn?.length" class="also-in-strip mt-3">
+          <span class="text-xs text-mute">Also surfaced in</span>
+          <span v-for="(alt, idx) in article.alsoIn" :key="`${alt.feedId}-${alt.articleId}-${idx}`" class="also-in-item">
+            <a
+              v-if="alt.url"
+              :href="alt.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-xs text-ink transition-colors hover:text-accent-ink"
+            >{{ alt.feedTitle }}</a>
+            <span v-else class="text-xs text-ink">{{ alt.feedTitle }}</span>
+          </span>
+        </div>
       </header>
 
-      <figure v-if="leadImage" class="lead-figure">
+      <YouTubePlayer
+        v-if="youtubeVideoId"
+        :video-id="youtubeVideoId"
+        :title="article.title"
+        :poster-url="article.imageUrl"
+        :watch-url="article.url"
+      />
+
+      <figure v-else-if="leadImage" class="lead-figure">
         <img
           :src="proxiedImage(leadImage, IMAGE_WIDTH.full)!"
           alt=""
@@ -150,7 +189,9 @@ import { nextUnreadId, prevUnreadId } from '~/utils/grid'
 import { readingMinutes } from '~/utils/routes'
 import { renderNoteHtml } from '~/utils/hashtags'
 import { IMAGE_WIDTH, proxiedImage } from '~/utils/imageProxy'
+import { extractYouTubeVideoId } from '~/utils/youtube'
 import type { Highlight } from '~/composables/useHighlights'
+import type { TasteReason } from '~/types'
 
 // Key by path so navigating article → next article mounts a fresh instance
 definePageMeta({ key: (route) => route.fullPath })
@@ -193,10 +234,15 @@ watch(() => article.value?.imageUrl, () => {
   leadImageFailed.value = false
 })
 
+const youtubeVideoId = computed(() => extractYouTubeVideoId(article.value?.url))
+const readerReasons = computed<TasteReason[]>(() =>
+  ((article.value?.tasteReasons as TasteReason[] | undefined) || []).filter((r) => r.impact >= 0).slice(0, 3),
+)
+
 // Show the lead image above the prose only when the article has a usable lead
 // image that isn't already rendered as an <img> inside the body.
 const leadImage = computed(() => {
-  if (leadImageFailed.value) return null
+  if (leadImageFailed.value || youtubeVideoId.value) return null
   const url = cardImageUrl(article.value?.imageUrl)
   if (!url) return null
   const html = sanitizedContent.value

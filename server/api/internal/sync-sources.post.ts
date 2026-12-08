@@ -9,6 +9,8 @@ import { renderGithubStar, GITHUB_UA } from '~/server/utils/githubStars'
 import { resolveFoundFeed } from '~/server/utils/foundFeed'
 import { insertArticleWithContent, knownGuids } from '~/server/utils/article-store'
 import { normalizeUrl } from '~/server/utils/urlNormalize'
+import { findUserCrossFeedMatchesBatch, recordAlsoInOnCanonical } from '~/server/utils/dedupe'
+import { loadTasteProfile, rescoreUnreadArticles, scoreOneArticleSync } from '~/server/utils/tasteProfile'
 import {
   listAllLinkedSources,
   parseCredentials,
@@ -100,12 +102,12 @@ async function ensureFreshCredentials(
   return next
 }
 
-async function insertItems(event: any, feedId: number, items: FoundItem[]): Promise<number> {
-  // Cross-source URL dedup: an item whose page already sits in Found under
-  // another source's guid lands as a READ tombstone (no body) instead of a
-  // second visible card. The guid still gets recorded, so the "stop once a
-  // page isn't all-new" paging above stays honest — a plain skip would keep
-  // the item guid-fresh forever and re-page past it on every sync.
+async function insertItems(event: any, userId: string, feedId: number, items: FoundItem[]): Promise<number> {
+  if (!items.length) return 0
+  // Cross-source URL dedup: check both within Found AND across the user's
+  // other feeds (RSS, etc.). A duplicate lands as a READ tombstone (no body)
+  // while keeping its guid so "stop once a page isn't all-new" paging stays
+  // honest; cross-feed matches also attach to the canonical article's also_in.
   const norms = items
     .map((item) => normalizeUrl(item.url))
     .filter((n): n is string => !!n)
@@ -123,11 +125,33 @@ async function insertItems(event: any, feedId: number, items: FoundItem[]): Prom
     }
   }
 
+  const [crossMatches, profile] = await Promise.all([
+    findUserCrossFeedMatchesBatch(event, userId, feedId, norms).catch(() => new Map()),
+    loadTasteProfile(event, userId),
+  ])
+
   let ingested = 0
+  const updatedCanonicals: number[] = []
   for (const item of items) {
     const norm = normalizeUrl(item.url)
-    const isDup = !!norm && dupNorms.has(norm)
+    const isSameFeedDup = !!norm && dupNorms.has(norm)
+    const cross = !isSameFeedDup && norm ? crossMatches.get(norm) : undefined
+    const isDup = isSameFeedDup || Boolean(cross)
     if (norm) dupNorms.add(norm) // also dedup within this batch
+
+    const scored = isDup
+      ? null
+      : scoreOneArticleSync(profile, {
+          feedId,
+          feedTitle: 'Found',
+          feedKind: 'found',
+          title: item.title,
+          summary: item.summary,
+          author: item.author,
+          url: item.url,
+          source: item.source,
+        })
+
     const insert = await insertArticleWithContent(event, feedId, {
       guid: `${item.source}:${item.externalId}`,
       title: item.title,
@@ -139,8 +163,30 @@ async function insertItems(event: any, feedId: number, items: FoundItem[]): Prom
       publishedAt: item.publishedAt || null,
       source: item.source,
       markRead: isDup,
+      preserveReadAtNull: Boolean(cross && !isSameFeedDup),
+      canonicalArticleId: cross?.id,
+      tasteScore: scored?.score,
+      tasteReasons: scored?.reasons,
     })
-    if (insert.inserted && !isDup) ingested++
+    if (insert.inserted) {
+      if (cross && insert.id) {
+        cross.alsoIn = await recordAlsoInOnCanonical(event, cross.id, cross.alsoIn, {
+          articleId: insert.id,
+          feedId,
+          feedTitle: 'Found',
+          source: item.source,
+          url: item.url,
+        })
+        if (!cross.isRead) updatedCanonicals.push(cross.id)
+      } else if (!isDup) {
+        ingested++
+      }
+    }
+  }
+  if (profile && updatedCanonicals.length > 0) {
+    await rescoreUnreadArticles(event, userId, profile, {
+      articleIds: Array.from(new Set(updatedCanonicals)),
+    }).catch(() => {})
   }
   return ingested
 }
@@ -188,7 +234,7 @@ async function syncX(event: any, row: LinkedSourceRow): Promise<number> {
 
     const known = await knownGuids(event, feedId, data.map((t) => `x-bookmark:${t.id}`))
     const fresh = data.filter((t) => !known.has(`x-bookmark:${t.id}`))
-    ingested += await insertItems(event, feedId, fresh.map((t) => renderTweet(t, maps)))
+    ingested += await insertItems(event, row.user_id, feedId, fresh.map((t) => renderTweet(t, maps)))
 
     page++
     next = j.meta?.next_token || null
@@ -228,7 +274,7 @@ async function syncReddit(event: any, row: LinkedSourceRow): Promise<number> {
     const known = await knownGuids(event, feedId, named.map((c) => `reddit:${c.data.name}`))
     const fresh = named.filter((c) => !known.has(`reddit:${c.data.name}`))
     const items = fresh.map(renderRedditChild).filter((i): i is FoundItem => !!i && !!i.url)
-    ingested += await insertItems(event, feedId, items)
+    ingested += await insertItems(event, row.user_id, feedId, items)
 
     page++
     after = j.data?.after || null
@@ -280,7 +326,7 @@ async function syncHackerNews(event: any, row: LinkedSourceRow): Promise<number>
       })
     )
     if (renderedItems.length) {
-      ingested += await insertItems(event, feedId, renderedItems)
+      ingested += await insertItems(event, row.user_id, feedId, renderedItems)
     }
 
     if (freshIds.length < ids.length || !hasMoreFavorites(html)) break // caught up
@@ -321,7 +367,7 @@ async function syncGithub(event: any, row: LinkedSourceRow): Promise<number> {
     const known = await knownGuids(event, feedId, withRepo.map((e) => `github-star:${(e.repo ?? e).id}`))
     const fresh = withRepo.filter((e) => !known.has(`github-star:${(e.repo ?? e).id}`))
     const items = fresh.map(renderGithubStar).filter((i): i is FoundItem => !!i)
-    ingested += await insertItems(event, feedId, items)
+    ingested += await insertItems(event, row.user_id, feedId, items)
 
     if (fresh.length < withRepo.length || entries.length < GITHUB_PAGE) break // caught up
   }
