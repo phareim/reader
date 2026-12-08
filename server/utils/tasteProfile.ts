@@ -36,7 +36,8 @@ export interface StoredTasteProfile {
 }
 
 const POSITIVE_LIMIT = 1000
-const NEGATIVE_LIMIT = 1500
+const SKIP_NEGATIVE_LIMIT = 1200
+const FADED_NEGATIVE_LIMIT = 600
 const SCORE_BATCH_SIZE = 60
 
 function safeJsonParse<T>(raw: string | null | undefined, fallback: T): T {
@@ -154,7 +155,7 @@ export async function trainAndSaveTasteProfile(
   const scoreUnread = opts.scoreUnread ?? true
   const maxScoreArticles = opts.maxScoreArticles ?? 1200
 
-  const [existingProfile, feedTags, posRes, negRes, sflIdeas] = await Promise.all([
+  const [existingProfile, feedTags, posRes, skipNegRes, fadedNegRes, sflIdeas] = await Promise.all([
     loadTasteProfile(event, user.id),
     loadFeedTagMap(event, user.id),
     db.prepare(
@@ -184,6 +185,7 @@ export async function trainAndSaveTasteProfile(
       LEFT JOIN "GoodRead" gr ON gr.article_id = a.id AND gr.user_id = f.user_id
       LEFT JOIN "SavedArticle" sa ON sa.article_id = a.id AND sa.user_id = f.user_id
       WHERE f.user_id = ?
+        AND COALESCE(a.source, '') != 'ai-digest'
         AND (
           gr.id IS NOT NULL
           OR sa.id IS NOT NULL
@@ -195,6 +197,8 @@ export async function trainAndSaveTasteProfile(
       LIMIT ?
       `,
     ).bind(user.id, POSITIVE_LIMIT).all(),
+    // Explicit skips and fast triage swipes (separated from faded rows so
+    // nightly rest-faded timestamps never crowd out real user skip history).
     db.prepare(
       `
       SELECT
@@ -216,24 +220,63 @@ export async function trainAndSaveTasteProfile(
       FROM "Article" a
       JOIN "Feed" f ON f.id = a.feed_id
       WHERE f.user_id = ?
+        AND COALESCE(a.source, '') != 'ai-digest'
         AND a.canonical_article_id IS NULL
         AND a.sfl_idea_id IS NULL
         AND a.read_progress < 0.15
         AND (
           a.skipped_at IS NOT NULL
           OR (a.is_read = 1 AND a.read_at IS NOT NULL)
-          OR a.rested_at IS NOT NULL
         )
         AND NOT EXISTS (SELECT 1 FROM "SavedArticle" sa WHERE sa.article_id = a.id AND sa.user_id = f.user_id)
         AND NOT EXISTS (SELECT 1 FROM "GoodRead" gr WHERE gr.article_id = a.id AND gr.user_id = f.user_id)
         AND NOT EXISTS (SELECT 1 FROM "Highlight" h WHERE h.article_id = a.id AND h.user_id = f.user_id)
-      ORDER BY COALESCE(a.skipped_at, a.read_at, a.rested_at, a.published_at) DESC
+      ORDER BY COALESCE(a.skipped_at, a.read_at, a.published_at) DESC
       LIMIT ?
       `,
-    ).bind(user.id, NEGATIVE_LIMIT).all(),
+    ).bind(user.id, SKIP_NEGATIVE_LIMIT).all(),
+    // Soft neglect from faded articles — ONLY posts published AFTER the user
+    // subscribed to the feed, so initial historical backfills never penalize
+    // newly subscribed slow blogs.
+    db.prepare(
+      `
+      SELECT
+        a.id,
+        a.feed_id,
+        f.title AS feed_title,
+        a.title,
+        a.summary,
+        a.author,
+        a.url,
+        a.url_norm,
+        a.published_at,
+        a.is_read,
+        a.read_at,
+        a.read_progress,
+        a.rested_at,
+        a.skipped_at,
+        a.sfl_idea_id
+      FROM "Article" a
+      JOIN "Feed" f ON f.id = a.feed_id
+      WHERE f.user_id = ?
+        AND COALESCE(a.source, '') != 'ai-digest'
+        AND a.canonical_article_id IS NULL
+        AND a.sfl_idea_id IS NULL
+        AND a.read_progress < 0.15
+        AND a.rested_at IS NOT NULL
+        AND a.read_at IS NULL
+        AND a.skipped_at IS NULL
+        AND (a.published_at IS NULL OR f.created_at IS NULL OR a.published_at >= f.created_at)
+        AND NOT EXISTS (SELECT 1 FROM "SavedArticle" sa WHERE sa.article_id = a.id AND sa.user_id = f.user_id)
+        AND NOT EXISTS (SELECT 1 FROM "GoodRead" gr WHERE gr.article_id = a.id AND gr.user_id = f.user_id)
+        AND NOT EXISTS (SELECT 1 FROM "Highlight" h WHERE h.article_id = a.id AND h.user_id = f.user_id)
+      ORDER BY COALESCE(a.published_at, a.created_at) DESC
+      LIMIT ?
+      `,
+    ).bind(user.id, FADED_NEGATIVE_LIMIT).all(),
     (async (): Promise<SflTrainingIdea[]> => {
       if (opts.includeSfl === false) return []
-      if (!isPersonalUser(event, user.email)) return []
+      if (!isPersonalUser(event, { email: user.email ?? undefined })) return []
       const cfg = getOptionalSflConfig(event)
       if (!cfg) return []
       return listRecentIdeas(cfg, { perTypeLimit: 80 })
@@ -273,7 +316,8 @@ export async function trainAndSaveTasteProfile(
   }
 
   for (const r of posRes.results || []) pushRow(r, true)
-  for (const r of negRes.results || []) pushRow(r, false)
+  for (const r of skipNegRes.results || []) pushRow(r, false)
+  for (const r of fadedNegRes.results || []) pushRow(r, false)
 
   const { model, stats } = trainPersonalTasteModel(trainingArticles, sflIdeas)
   const overrides = existingProfile?.overrides ?? emptyOverrides()

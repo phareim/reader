@@ -74,6 +74,9 @@ const STOPWORDS = new Set([
   'video', 'watch', 'episode', 'podcast', 'issue', 'edition', 'newsletter',
   'subscribe', 'click', 'continue', 'reading', 'share', 'comment', 'comments',
   'image', 'photo', 'untitled', 'update', 'updated', 'announcing', 'introducing',
+  'brief', 'digest', 'morning', 'roundup', 'weekly', 'daily', 'monthly',
+  'list', 'everything', 'appeared', 'shows', 'makes', 'report', 'reports',
+  'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday',
 ])
 
 // Platform/aggregator hosts whose domain alone does not identify an author or
@@ -181,6 +184,7 @@ export interface SflTrainingIdea {
   title?: string | null
   url?: string | null
   summary?: string | null
+  body?: string | null
   createdAt?: number | string | null
   tags?: string[]
 }
@@ -534,7 +538,7 @@ export function trainPersonalTasteModel(
     if (lowerTags.includes('ai-news')) continue
 
     const title = (idea.title || '').trim()
-    const summary = (idea.summary || '').trim()
+    const summary = (idea.summary || idea.body || '').trim()
     const url = (idea.url || '').trim()
     if (!title && !url && !summary) continue
     // Ignore bare image-URL bookmarks with no real editorial title
@@ -769,7 +773,7 @@ export function scoreArticleWithTaste(
           ? `${feedW.engaged} saved/read deeply out of ${feedW.seen} (${pct}%)`
           : `0 engagements in ${feedW.seen} recent items`,
       )
-      if (feedW.weight >= 0.28 && feedW.engaged >= 2) {
+      if (feedW.weight >= 0.2 && feedW.engaged >= 1) {
         candidateReasons.push({
           code: 'feed_favorite',
           label: 'Favorite feed',
@@ -830,17 +834,26 @@ export function scoreArticleWithTaste(
     }
 
     // 3d. Tag affinity (average across feed tags, bounded)
-    const tagHits = (article.tags || [])
-      .map((t) => model.tags[t.trim().toLowerCase()])
-      .filter((t): t is TagWeightEntry => Boolean(t))
-    if (tagHits.length > 0) {
+    const matchedTagEntries = (article.tags || [])
+      .map((t) => ({ name: t.trim(), entry: model.tags[t.trim().toLowerCase()] }))
+      .filter((x): x is { name: string; entry: TagWeightEntry } => Boolean(x.entry))
+    if (matchedTagEntries.length > 0) {
       const avgTagW = clamp(
-        tagHits.reduce((sum, t) => sum + t.weight, 0) / tagHits.length,
+        matchedTagEntries.reduce((sum, t) => sum + t.entry.weight, 0) / matchedTagEntries.length,
         -0.4,
         0.55,
       )
       if (Math.abs(avgTagW) >= 0.08) {
-        addContribution('tag', avgTagW, 'Topic affinity', 'From your feed topic history')
+        const bestTag = [...matchedTagEntries].sort((a, b) => b.entry.weight - a.entry.weight)[0]
+        addContribution('tag', avgTagW, `Topic: ${bestTag.name}`, 'From your feed topic history')
+        if (avgTagW >= 0.22 && bestTag.entry.weight >= 0.22) {
+          candidateReasons.push({
+            code: 'topic_match',
+            label: `Topic · ${bestTag.name}`,
+            detail: `Strong reading history in ${bestTag.name}`,
+            impact: avgTagW,
+          })
+        }
       }
     }
 

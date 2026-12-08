@@ -183,6 +183,7 @@ export interface SflIdeaSummary {
   title: string | null
   url: string | null
   summary: string | null
+  body?: string | null
   createdAt: number | string | null
 }
 
@@ -232,6 +233,7 @@ export async function listRecentIdeas(
             title: typeof idea.title === 'string' ? idea.title : null,
             url: typeof idea.url === 'string' ? idea.url : null,
             summary: typeof idea.summary === 'string' ? idea.summary : null,
+            body: typeof idea.body === 'string' && idea.body.trim() ? idea.body.slice(0, 400) : null,
             createdAt: idea.created_at ?? idea.createdAt ?? null,
           })
         }

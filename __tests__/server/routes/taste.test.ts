@@ -124,7 +124,28 @@ describe('Taste APIs (/api/taste and /api/internal/train-taste)', () => {
     expect(body.feeds).toEqual([{ id: 1, title: 'Blog', kind: 'rss' }])
   })
 
-  it('POST /api/taste/retrain sweeps duplicates, trains model, and scores unread articles', async () => {
+  it('POST /api/taste/retrain sweeps duplicates, pulls SFL saves for personal accounts, trains model, and scores unread articles', async () => {
+    net = mockFetch((call) => {
+      if (call.url.startsWith('https://sfl.test/api/ideas')) {
+        return new Response(
+          JSON.stringify({
+            ideas: [
+              {
+                id: 'sfl-1',
+                type: 'page',
+                title: 'Organizational AI Architecture',
+                url: 'https://martinfowler.com/articles/org-ai.html',
+                summary: 'Designing teams for agentic engineering',
+                created_at: Date.now(),
+              },
+            ],
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } },
+        )
+      }
+      return undefined
+    })
+
     const db = fakeD1(authAs(user, (call) => {
       if (/LEFT JOIN "GoodRead"/.test(call.sql)) {
         return [{
@@ -147,11 +168,21 @@ describe('Taste APIs (/api/taste and /api/internal/train-taste)', () => {
 
     const { status, body } = await callHandler(
       retrainTaste,
-      makeEvent({ method: 'POST', headers: SESSION_COOKIE, db }),
+      makeEvent({
+        method: 'POST',
+        headers: SESSION_COOKIE,
+        config: {
+          personalEmails: 'petter@example.com',
+          sflApiUrl: 'https://sfl.test',
+          sflApiKey: 'sfl-secret',
+        },
+        db,
+      }),
     )
     expect(status).toBe(200)
     expect(body.success).toBe(true)
     expect(body.scoredCount).toBe(1)
+    expect(body.stats.sflSaves).toBe(1)
     expect(db.matching(/INSERT INTO "TasteProfile"/)).toHaveLength(1)
     expect(db.matching(/SET taste_score = \?, taste_reasons = \?/)).toHaveLength(1)
   })
