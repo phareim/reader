@@ -107,6 +107,15 @@
         </aside>
       </section>
 
+      <ReaderEchoes
+        v-if="personal"
+        :article-id="article.id"
+        :title="article.title"
+        :url="article.url"
+        :text="article.content || article.summary || ''"
+        :personal="personal"
+      />
+
       <ReaderEndFlow
         :marking-read="markingRead"
         :saved="saved"

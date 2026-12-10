@@ -58,7 +58,7 @@
 
     <!-- Empty -->
     <div v-if="deckIds.length === 0" class="absolute inset-0 z-0 flex items-center justify-center">
-      <DeckEmptyState :no-feeds="noFeeds" :filtered-out-count="filteredOutCount" @show-all="emit('showAll')" />
+      <DeckEmptyState :no-feeds="noFeeds" :filtered-out-count="filteredOutCount" :personal="canElevate" @show-all="emit('showAll')" />
     </div>
 
     <UndoToast :visible="undoVisible" :label="undoLabel" @undo="performUndo" />

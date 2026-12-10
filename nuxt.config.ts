@@ -57,6 +57,8 @@ export default defineNuxtConfig({
     tasteIngestKey: '', // NUXT_TASTE_INGEST_KEY (Worker secret; = taste-maker's TASTE_INGEST_KEY)
     ttsApiUrl: '',  // NUXT_TTS_API_URL (reader-tts on Sleeper)
     ttsApiKey: '',  // NUXT_TTS_API_KEY
+    ekkoUrl: '',    // NUXT_EKKO_URL — ambient cross-store resurfacing
+    ekkoKey: '',    // NUXT_EKKO_KEY (Worker secret)
     inviteCode: '', // NUXT_INVITE_CODE (Worker secret) — sign-up is closed while unset
     personalEmails: '', // NUXT_PERSONAL_EMAILS — accounts with SFL elevate/highlight-mirror/TTS
     cronKey: '', // NUXT_CRON_KEY (Worker secret) — auth for /api/internal/{sync-stale,sync-sources,rest-faded,discover-crawl,backfill-*}
