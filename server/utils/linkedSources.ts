@@ -121,3 +121,35 @@ export function parseCredentials(row: LinkedSourceRow): OauthCredentials | null 
     return null
   }
 }
+
+const REFRESH_MARGIN_S = 300
+
+/**
+ * Refresh an OAuth token set if near expiry, persisting the rotated pair to D1
+ * immediately so neither X nor Reddit ever loses a one-time refresh token.
+ */
+export async function ensureFreshCredentials(
+  event: H3Event,
+  row: LinkedSourceRow,
+  refresh: (event: H3Event, refreshToken: string) => Promise<any>,
+  marginSeconds = REFRESH_MARGIN_S
+): Promise<OauthCredentials> {
+  const creds = parseCredentials(row)
+  if (!creds?.access_token) throw new Error('missing credentials — re-link needed')
+
+  const age = Math.floor(Date.now() / 1000) - (creds.obtained_at || 0)
+  if (age < (creds.expires_in || 3600) - marginSeconds) return creds
+
+  const token = await refresh(event, creds.refresh_token)
+  if (!token.ok) {
+    throw new Error(`token refresh failed — re-link may be needed (${token.error})`)
+  }
+  const next: OauthCredentials = {
+    access_token: token.access_token,
+    refresh_token: token.refresh_token,
+    obtained_at: token.obtained_at,
+    expires_in: token.expires_in,
+  }
+  await updateLinkedSourceCredentials(event, row.id, next)
+  return next
+}

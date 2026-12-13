@@ -99,6 +99,7 @@ Routes follow REST conventions:
 - `POST /api/sources/links/github` - Link GitHub by username `{ username }` — stars are public, same shape as HN: validates via `GET api.github.com/users/:name`, stores the canonical login (NULL credentials)
 - `GET /api/sources/links` - Status for the Sources section: one entry per known source `{ source, available, linked, handle, lastSyncAt, lastError }`; `available:false` (unconfigured OAuth client) hides that row in the UI
 - `DELETE /api/sources/links/:source` - Unlink one source: best-effort token revoke upstream (X/Reddit), drop the row. Already-ingested Found articles stay
+- `GET /api/sources/x/timeline` - Authenticated (session or `X-MCP-Token`) single-page proxy for the caller's X reverse-chronological Following home feed (`GET /2/users/:id/timelines/reverse_chronological`; `limit` 5..100 default 40, `hours` 1..168 default 24, `exclude` default `replies`). Reuses the user's `LinkedSource` OAuth 2.0 token via shared `ensureFreshCredentials` in `server/utils/linkedSources.ts` so rotated refresh tokens persist immediately to D1
 - `POST /api/internal/sync-sources` - Worker-side sync for **every** `LinkedSource` row (Bearer `NUXT_CRON_KEY`, `reader-sources-sync.timer`); see "Linked sources" below
 
 ## Authentication, identity, and multi-user

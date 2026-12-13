@@ -13,11 +13,9 @@ import { findUserCrossFeedMatchesBatch, recordAlsoInOnCanonical } from '~/server
 import { loadTasteProfile, rescoreUnreadArticles, scoreOneArticleSync } from '~/server/utils/tasteProfile'
 import {
   listAllLinkedSources,
-  parseCredentials,
-  updateLinkedSourceCredentials,
+  ensureFreshCredentials,
   recordSyncResult,
   type LinkedSourceRow,
-  type OauthCredentials,
 } from '~/server/utils/linkedSources'
 
 /**
@@ -33,8 +31,6 @@ import {
  * per-source renderer, insert. A failed source records last_error on its
  * row (surfaced on /sources) and never blocks the others.
  */
-const REFRESH_MARGIN_S = 300
-
 const X_PAGE = 10 // X bills per post returned (~$0.005/post, deduped per UTC day) — keep pages small
 const X_MAX_PAGES = 5
 const REDDIT_PAGE = 50 // free API; Reddit max is 100
@@ -73,34 +69,6 @@ export default defineEventHandler(async (event) => {
     results: summary,
   }
 })
-
-/** Refresh an OAuth token set if near expiry, persisting the rotation. */
-async function ensureFreshCredentials(
-  event: any,
-  row: LinkedSourceRow,
-  refresh: (event: any, refreshToken: string) => Promise<any>
-): Promise<OauthCredentials> {
-  const creds = parseCredentials(row)
-  if (!creds?.access_token) throw new Error('missing credentials — re-link needed')
-
-  const age = Math.floor(Date.now() / 1000) - (creds.obtained_at || 0)
-  if (age < (creds.expires_in || 3600) - REFRESH_MARGIN_S) return creds
-
-  const token = await refresh(event, creds.refresh_token)
-  if (!token.ok) {
-    // A dead refresh token needs a re-link from /sources; last_error
-    // surfaces that in the UI.
-    throw new Error(`token refresh failed — re-link may be needed (${token.error})`)
-  }
-  const next: OauthCredentials = {
-    access_token: token.access_token,
-    refresh_token: token.refresh_token,
-    obtained_at: token.obtained_at,
-    expires_in: token.expires_in,
-  }
-  await updateLinkedSourceCredentials(event, row.id, next)
-  return next
-}
 
 async function insertItems(event: any, userId: string, feedId: number, items: FoundItem[]): Promise<number> {
   if (!items.length) return 0
