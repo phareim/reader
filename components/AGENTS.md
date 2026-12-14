@@ -20,10 +20,11 @@ Pages that mount these live in [`../pages/AGENTS.md`](../pages/AGENTS.md); pure 
 - `BottomBar.vue` — mobile-only (`≤960px`, hidden `>960px` via CSS) frosted dark room switcher (`Deck` / `Found` / `Shelf` / `Sources`); hidden on `/article/*`, `/login`, and signed-out doorstep
 
 **Reader chrome** (`components/reader/`):
-- `ReaderTopbar.vue` — sticky `56px` frosted article bar with mobile drawer toggle, `< Deck · N unread`, `Listen`, `Speed read`, `Save to Shelf`, `Elevate` (personal only), `Aa` reading comfort toggle, `Open original`, and a GPU `scaleX` lime scroll progress rail
+- `ReaderTopbar.vue` — sticky `56px` frosted article bar with mobile drawer toggle, `< Deck · N unread`, `Listen` (opens `ReaderListenPopover` for personal accounts, shows active narrator avatar + mini-equalizer while playing), `Speed read`, `Save to Shelf`, `Elevate` (personal only), `Aa` reading comfort toggle, `Open original`, and a GPU `scaleX` lime scroll progress rail
+- `ReaderListenPopover.vue` — narrator picker popover listing active SlopCore cast (portraits, voice taglines, `SlopCore live` / `Cloud studio` status) plus Standard fallback and Stop control; used both under `Listen` (`placement="down"`) and inline in `ReadAloudBar` (`placement="up"`)
 - `ReaderComfortPopover.vue` — `Aa` popover (`Small 16px / Default 17.5px / Large 19.5px`, `Narrow 580px / Wide 660px`), persisted via `useReadingComfort()`
 - `ReaderEndFlow.vue` — primary lime `Mark as read`, secondary `Save to Shelf`, `Good read`, X / Threads share buttons, and Juice's `Up next in Deck` card
-- `ReadAloudBar.vue` — floating dark pill player with circular lime play/pause, passage skip, scrubber, `1.0× / 1.25× / 1.5× / 1.75×` playback speed toggle, and close
+- `ReadAloudBar.vue` — floating frosted dark player with narrator avatar + processing spinner ring, `"Ready"` pulse, live spoken-sentence preview, dual-layer clickable buffered/played scrubber, tabular elapsed/total duration, `1.0×`–`1.75×` playback speed, auto-follow toggle + `"Follow"` snap-back pill, inline narrator switcher, and close
 - `YouTubePlayer.vue` — click-to-play privacy-enhanced 16:9 YouTube player (`youtube-nocookie.com` iframe loaded only on tap; DOMPurify still forbids all `<iframe>` in article HTML)
 
 **Card deck & Grid** (`components/stack/`, `components/grid/`):

@@ -2,6 +2,11 @@
   <ReaderTopbar
     :unread-count="deckUnread"
     :read-aloud="readAloud"
+    :voices="voices"
+    :studio3-live="studio3Live"
+    :loading-voices="loadingVoices"
+    :active-voice="activeVoice"
+    :selected-voice-id="selectedVoiceId"
     :saved="saved"
     :personal="personal"
     :elevating="elevating"
@@ -9,12 +14,15 @@
     :scroll-percent="scrollPercent"
     @back="goBack"
     @listen="toggleReadAloud"
+    @open-voice-picker="ensureVoices()"
+    @pick-voice="switchVoice"
+    @stop-listen="stopReadAloud"
     @rsvp="openRsvp"
     @toggle-save="toggleSaveAction"
     @elevate="elevateAction"
   />
 
-  <main class="reading-scroll">
+  <main class="reading-scroll" :class="{ 'has-listen-bar': readAloud !== 'idle' }">
     <article v-if="article" class="article-shell">
       <header class="article-header">
         <div class="article-meta">
@@ -92,7 +100,23 @@
 
       <p v-if="fetchingFullText" class="mb-6 text-sm text-mute">Fetching the full article…</p>
 
-      <div ref="articleEl" class="prose" v-html="sanitizedContent" @click="onArticleClick" />
+      <div class="prose-reading-wrap">
+        <div
+          v-if="readAloud !== 'idle' && activeHighlightRect"
+          class="tts-reading-rail"
+          :class="{
+            'is-paused': readAloud === 'paused',
+            'is-busy': readAloud === 'preparing' || readAloud === 'buffering',
+          }"
+          :style="{
+            transform: `translateY(${activeHighlightRect.top}px)`,
+            height: `${activeHighlightRect.height}px`,
+            '--voice-accent': activeVoice?.accentColor || '#d4f851',
+          }"
+          aria-hidden="true"
+        />
+        <div ref="articleEl" class="prose" v-html="sanitizedContent" @click="onBodyClick" />
+      </div>
 
       <!-- Inline reader notes for highlights on this article -->
       <section v-if="notedHighlights.length" class="mt-8 space-y-2.5" aria-label="Reader highlight notes">
@@ -145,7 +169,7 @@
     class="fixed z-40 -translate-x-1/2"
     :class="pill.side === 'below' ? 'pt-2' : undefined"
     :style="pill.side === 'bottom'
-      ? { left: '50%', bottom: `calc(env(safe-area-inset-bottom) + ${readAloud === 'idle' ? '1.5rem' : '5.5rem'})` }
+      ? { left: '50%', bottom: `calc(env(safe-area-inset-bottom) + ${readAloud === 'idle' ? '1.5rem' : '9.5rem'})` }
       : { left: pill.x + 'px', top: pill.y + 'px' }"
     @mousedown.prevent
   >
@@ -175,13 +199,31 @@
   <ReadAloudBar
     :state="readAloud"
     :title="article?.title"
+    :status-text="statusText"
+    :engine-label="engineLabel"
+    :just-ready="justReady"
+    :active-voice="activeVoice"
+    :voices="voices"
+    :studio3-live="studio3Live"
+    :loading-voices="loadingVoices"
     :index="ttsIndex"
     :count="ttsCount"
     :progress="ttsProgress"
+    :buffered-count="bufferedCount"
+    :buffered-progress="bufferedProgress"
+    :elapsed-sec="elapsedSec"
+    :total-sec="totalSec"
     :rate="playbackRate"
+    :auto-follow="autoFollow"
+    :follow-paused-by-user="followPausedByUser"
     @toggle-pause="pauseResumeReadAloud"
     @skip="skipTtsChunk"
+    @seek="seekToProgress"
     @cycle-rate="cyclePlaybackRate"
+    @pick-voice="switchVoice"
+    @open-voice-picker="ensureVoices(true)"
+    @resume-follow="resumeFollow"
+    @toggle-follow="toggleAutoFollow"
     @stop="stopReadAloud"
   />
 </template>
@@ -291,9 +333,28 @@ function openHighlightNote(h: Highlight, e: MouseEvent) {
 }
 
 const {
-  readAloud, ttsIndex, ttsCount, ttsProgress, playbackRate,
-  cyclePlaybackRate, toggleReadAloud, pauseResumeReadAloud, skipTtsChunk, stopReadAloud,
+  voices, studio3Live, loadingVoices, selectedVoiceId, ensureVoices,
+} = useTtsVoices()
+
+const {
+  readAloud, activeVoice, engineLabel, statusText, justReady,
+  ttsIndex, ttsCount, ttsProgress, bufferedCount, bufferedProgress,
+  elapsedSec, totalSec, playbackRate, activeHighlightRect,
+  autoFollow, followPausedByUser,
+  cyclePlaybackRate, switchVoice, toggleReadAloud, pauseResumeReadAloud,
+  skipTtsChunk, seekToProgress, jumpToClientPoint, resumeFollow, toggleAutoFollow,
+  stopReadAloud,
 } = useReadAloud({ articleEl, article })
+
+function onBodyClick(e: MouseEvent) {
+  onArticleClick(e)
+  if (readAloud.value === 'idle') return
+  const target = e.target as HTMLElement | null
+  if (target?.closest('a, button, mark, img, video, summary, details, pre, code, input, textarea')) return
+  const sel = typeof window !== 'undefined' ? window.getSelection() : null
+  if (sel && !sel.isCollapsed) return
+  jumpToClientPoint(e.clientX, e.clientY)
+}
 
 const {
   scrollPercent, updateProgress, persistProgress, scheduleProgressSave,
@@ -307,6 +368,7 @@ const THIN_CHARS = 1200
 
 onMounted(async () => {
   ensureSavedArticleIds().catch(() => {})
+  if (personal.value) ensureVoices().catch(() => {})
   try {
     article.value = await loadArticle(id)
   } catch (err: any) {

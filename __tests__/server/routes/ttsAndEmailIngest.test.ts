@@ -14,6 +14,8 @@ import { getAuthenticatedUser } from '~/server/utils/auth'
 ;(globalThis as any).getAuthenticatedUser = getAuthenticatedUser
 
 import tts from '~/server/api/tts.post'
+import ttsVoices from '~/server/api/tts/voices.get'
+import ttsAvatar from '~/server/api/tts/avatar/[handle].get'
 import emailIngest from '~/server/api/internal/email-ingest.post'
 
 const user = { id: 'user-1', email: 'petter@example.com', name: 'Petter' }
@@ -62,6 +64,100 @@ describe('POST /api/tts', () => {
     net = mockFetch(() => { throw Object.assign(new Error('timed out'), { name: 'TimeoutError' }) })
     expect((await run({ text: 'hello' })).status).toBe(504)
     expect((await run({ text: 'hello' }, { db: fakeD1(authAs(null)) })).status).toBe(401)
+  })
+
+  it('forwards SlopCore speaker and telemetry headers for personal accounts, and rejects non-personal accounts', async () => {
+    const personalCfg = { ...config, personalEmails: 'petter@example.com' }
+    net = mockFetch(() => new Response(new Uint8Array([9, 8]), {
+      status: 200,
+      headers: {
+        'content-type': 'audio/mpeg',
+        'x-tts-engine': 'studio3-chatterbox-turbo',
+        'x-tts-speaker': 'mila',
+        'x-tts-cache': 'hit',
+      },
+    }))
+
+    const ok = await run({ text: 'Hello Mila.', speaker: 'slopcore:mila' }, { config: personalCfg })
+    expect(ok.status).toBe(200)
+    expect(net.calls[0].body).toEqual({ text: 'Hello Mila.', speaker: 'slopcore:mila' })
+    expect(ok.event.node.res.getHeader('x-tts-engine')).toBe('studio3-chatterbox-turbo')
+    expect(ok.event.node.res.getHeader('x-tts-speaker')).toBe('mila')
+    expect(ok.event.node.res.getHeader('x-tts-cache')).toBe('hit')
+
+    // Non-personal account cannot invoke private SlopCore voices
+    const denied = await run({ text: 'Hello Mila.', speaker: 'slopcore:mila' }, { config: { ...config, personalEmails: 'someone-else@example.com' } })
+    expect(denied.status).toBe(403)
+
+    // Invalid speaker syntax is rejected with 400
+    expect((await run({ text: 'Hello', speaker: '../bad' }, { config: personalCfg })).status).toBe(400)
+  })
+})
+
+describe('GET /api/tts/voices & /api/tts/avatar/[handle]', () => {
+  const personalCfg = { ttsApiUrl: 'https://tts.test/reader-tts', ttsApiKey: 'tts-key', personalEmails: 'petter@example.com' }
+
+  it('returns SlopCore cast with proxied avatar URLs for personal user, and Standard only for non-personal', async () => {
+    net = mockFetch(() => new Response(JSON.stringify({
+      studio3Live: true,
+      voices: [
+        { id: 'slopcore:mila', handle: 'mila', name: 'Mila Strand', firstName: 'Mila', tagline: 'Warm alto', accentColor: '#ff5c93', hasAvatar: true, kind: 'slopcore', engine: 'chatterbox' },
+        { id: 'default', handle: 'default', name: 'Standard', firstName: 'Aria', tagline: 'Default', accentColor: '#d4f851', hasAvatar: false, kind: 'default', engine: 'magpie' },
+      ],
+    }), { status: 200, headers: { 'content-type': 'application/json' } }))
+
+    const res = await callHandler(ttsVoices, makeEvent({ method: 'GET', headers: SESSION_COOKIE, config: personalCfg, db: fakeD1(authAs(user)) }))
+    expect(res.status).toBe(200)
+    expect(res.body.studio3Live).toBe(true)
+    expect(res.body.voices[0]).toMatchObject({ id: 'slopcore:mila', avatarUrl: '/api/tts/avatar/mila' })
+    expect(res.body.voices[1]).toMatchObject({ id: 'default', avatarUrl: null })
+
+    // Non-personal user does not hit Sleeper and sees Standard only
+    const guest = await callHandler(ttsVoices, makeEvent({
+      method: 'GET',
+      headers: SESSION_COOKIE,
+      config: { ...personalCfg, personalEmails: 'other@example.com' },
+      db: fakeD1(authAs(user)),
+    }))
+    expect(guest.status).toBe(200)
+    expect(guest.body.voices).toHaveLength(1)
+    expect(guest.body.voices[0].id).toBe('default')
+  })
+
+  it('proxies SlopCore avatar WebP for personal user and blocks non-personal / invalid handles', async () => {
+    net = mockFetch(() => new Response(new Uint8Array([1, 2, 3, 4]), {
+      status: 200,
+      headers: { 'content-type': 'image/webp' },
+    }))
+    const event = makeEvent({
+      method: 'GET',
+      headers: SESSION_COOKIE,
+      params: { handle: 'mila' },
+      config: personalCfg,
+      db: fakeD1(authAs(user)),
+    })
+    const ok = await callHandler(ttsAvatar, event)
+    expect(ok.status).toBe(200)
+    expect(event.node.res.getHeader('content-type')).toBe('image/webp')
+    expect(net.calls[0].url).toBe('https://tts.test/reader-tts/voices/mila/avatar')
+
+    const forbidden = await callHandler(ttsAvatar, makeEvent({
+      method: 'GET',
+      headers: SESSION_COOKIE,
+      params: { handle: 'mila' },
+      config: { ...personalCfg, personalEmails: 'other@example.com' },
+      db: fakeD1(authAs(user)),
+    }))
+    expect(forbidden.status).toBe(403)
+
+    const bad = await callHandler(ttsAvatar, makeEvent({
+      method: 'GET',
+      headers: SESSION_COOKIE,
+      params: { handle: '../secret' },
+      config: personalCfg,
+      db: fakeD1(authAs(user)),
+    }))
+    expect(bad.status).toBe(400)
   })
 })
 

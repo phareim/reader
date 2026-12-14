@@ -26,19 +26,60 @@
 
     <div class="topbar-actions">
       <button
-        class="action-btn"
-        :class="{ active: readAloud !== 'idle' }"
+        class="action-btn listen-trigger-btn"
+        :class="{ active: readAloud !== 'idle' || listenOpen }"
         type="button"
-        title="Listen (read aloud)"
-        :aria-label="readAloud === 'idle' ? 'Listen (read aloud)' : 'Stop reading aloud'"
-        @click="emit('listen')"
+        title="Listen (choose narrator)"
+        :aria-label="listenAriaLabel"
+        :aria-expanded="personal ? listenOpen : undefined"
+        @click.stop="onListenTrigger"
       >
-        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <span
+          v-if="readAloud !== 'idle' && activeVoice?.avatarUrl && !avatarBroken"
+          class="topbar-narrator-avatar"
+          :style="{ '--voice-accent': activeVoice.accentColor }"
+        >
+          <img
+            :src="activeVoice.avatarUrl"
+            :alt="activeVoice.firstName"
+            width="18"
+            height="18"
+            decoding="async"
+            @error="avatarBroken = true"
+          >
+        </span>
+        <svg v-else class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M4 13v-1a8 8 0 0 1 16 0v1" />
           <rect x="3" y="13" width="4" height="6" rx="1.5" />
           <rect x="17" y="13" width="4" height="6" rx="1.5" />
         </svg>
-        <span class="action-label-text">{{ readAloud === 'loading' ? 'Voice…' : readAloud === 'idle' ? 'Listen' : 'Listening' }}</span>
+
+        <span class="action-label-text">{{ listenLabel }}</span>
+
+        <span
+          v-if="readAloud === 'preparing' || readAloud === 'buffering'"
+          class="topbar-pulse-dot"
+          aria-hidden="true"
+        />
+        <span
+          v-else-if="readAloud === 'playing'"
+          class="listen-eq listen-eq--compact"
+          aria-hidden="true"
+        ><i /><i /><i /></span>
+        <svg
+          v-else-if="personal"
+          class="listen-chevron"
+          :class="{ rotated: listenOpen }"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <polyline points="6 9 12 15 18 9" />
+        </svg>
       </button>
 
       <button
@@ -91,7 +132,7 @@
         title="Text size and comfort"
         aria-label="Reading comfort settings"
         :aria-expanded="comfortOpen"
-        @click.stop="comfortOpen = !comfortOpen"
+        @click.stop="toggleComfort"
       >
         <span style="font-size: 13px; font-weight: 500; letter-spacing: -0.3px;">Aa</span>
       </button>
@@ -112,6 +153,21 @@
         </svg>
       </a>
 
+      <Transition name="popover-fade">
+        <ReaderListenPopover
+          v-if="listenOpen && personal"
+          :voices="voices"
+          :studio3-live="studio3Live"
+          :loading="loadingVoices"
+          :read-aloud="readAloud"
+          :active-voice-id="activeVoice?.id"
+          :selected-voice-id="selectedVoiceId"
+          @pick="onPickVoice"
+          @stop="onStopListening"
+          @close="listenOpen = false"
+        />
+      </Transition>
+
       <ReaderComfortPopover v-if="comfortOpen" @close="comfortOpen = false" />
     </div>
 
@@ -127,28 +183,108 @@
 <script setup lang="ts">
 import { softCount } from '~/utils/decay'
 import type { ReadAloudState } from '~/composables/useReadAloud'
+import type { TtsVoiceOption } from '~/composables/useTtsVoices'
 
-defineProps<{
+const props = withDefaults(defineProps<{
   unreadCount: number
   readAloud: ReadAloudState
+  voices?: TtsVoiceOption[]
+  studio3Live?: boolean
+  loadingVoices?: boolean
+  activeVoice?: TtsVoiceOption | null
+  selectedVoiceId?: string
   saved: boolean
   personal: boolean
   elevating: boolean
   originalUrl?: string | null
   scrollPercent: number
-}>()
+}>(), {
+  voices: () => [],
+  studio3Live: false,
+  loadingVoices: false,
+  activeVoice: null,
+  selectedVoiceId: '',
+})
 
 const emit = defineEmits<{
   back: []
   listen: []
+  openVoicePicker: []
+  pickVoice: [voice: TtsVoiceOption]
+  stopListen: []
   rsvp: []
   toggleSave: []
   elevate: []
 }>()
 
 const comfortOpen = ref(false)
+const listenOpen = ref(false)
+const avatarBroken = ref(false)
+
+watch(() => props.activeVoice?.id, () => {
+  avatarBroken.value = false
+})
+
+const listenLabel = computed(() => {
+  if (props.readAloud === 'preparing' || props.readAloud === 'buffering') {
+    return 'Preparing…'
+  }
+  if (props.readAloud === 'playing' || props.readAloud === 'paused') {
+    return props.activeVoice?.kind === 'slopcore'
+      ? props.activeVoice.firstName
+      : 'Listening'
+  }
+  return 'Listen'
+})
+
+const listenAriaLabel = computed(() => {
+  if (props.personal) {
+    return props.readAloud === 'idle' ? 'Listen (choose narrator)' : `Listening with ${props.activeVoice?.name || 'Standard'} — switch or stop`
+  }
+  return props.readAloud === 'idle' ? 'Listen (read aloud)' : 'Stop reading aloud'
+})
+
+function onListenTrigger() {
+  if (!props.personal) {
+    emit('listen')
+    return
+  }
+  comfortOpen.value = false
+  listenOpen.value = !listenOpen.value
+  if (listenOpen.value) emit('openVoicePicker')
+}
+
+function toggleComfort() {
+  listenOpen.value = false
+  comfortOpen.value = !comfortOpen.value
+}
+
+function onPickVoice(voice: TtsVoiceOption) {
+  listenOpen.value = false
+  emit('pickVoice', voice)
+}
+
+function onStopListening() {
+  listenOpen.value = false
+  emit('stopListen')
+}
+
 const sidebar = typeof useSidebar === 'function' ? useSidebar() : null
 function toggleSidebar() {
   sidebar?.toggleSidebar()
 }
 </script>
+
+<style scoped>
+.popover-fade-enter-active {
+  transition: opacity 160ms cubic-bezier(0.2, 0, 0, 1), transform 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+.popover-fade-leave-active {
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+.popover-fade-enter-from,
+.popover-fade-leave-to {
+  opacity: 0;
+  transform: translateY(-6px) scale(0.98);
+}
+</style>

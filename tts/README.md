@@ -1,28 +1,30 @@
 # reader-tts
 
-Tiny HTTP wrapper around hosted TTS for the Reader's "Listen" (read-aloud)
-button — the Cloudflare Worker can't speak gRPC, so it proxies `POST /api/tts`
-here. Two backends, routed per request:
+HTTP wrapper around hosted + local SlopCore voice synthesis for The Reader's
+"Listen" (read-aloud) button — the Cloudflare Worker can't speak gRPC or reach
+Sleeper's read-only SQLite / Colab Studio 3 socket directly, so it proxies
+`/api/tts*` here.
 
-- **NVIDIA Magpie TTS Multilingual** (free-tier NIM, gRPC at
-  `grpc.nvcf.nvidia.com:443`) → `audio/wav` — the default.
-- **OpenAI `gpt-4o-mini-tts`** → `audio/mpeg` — when the text looks
-  Scandinavian (æ/ø/å or a Norwegian-stopword ratio ≥ 0.15) or
-  `language_code` is `no/nb/nn/da/sv`. Magpie has no Scandinavian languages.
-  Costs ~$0.015/min of audio; without `OPENAI_API_KEY` everything falls back
-  to Magpie.
+## Backends (routed per request)
+
+- **SlopCore cast voices** (`speaker="slopcore:<handle>"` or `<handle>` — read
+  live and strictly read-only from `/mnt/HC_Volume_105036150/petter/slopcore-data/slopcore.sqlite`):
+  - **Studio 3 Chatterbox-Turbo** (Colab Blackwell `:8094` over `/tmp/colab-ssh-ltx25.sock`) → `audio/mpeg` (128 kbps loudnorm MP3) — used for English / non-Scandinavian text whenever Studio 3 is awake ($0, ~0.8–1.5 s per passage).
+  - **OpenAI `gpt-4o-mini-tts` with character persona** → `audio/mpeg` — used for Norwegian/Scandinavian text and as automatic fallback when Studio 3 is asleep, pairing each character's mapped voice (`shimmer`/`nova`/`coral`/`ash`/`echo`) with their `voice_signature`.
+  - Synthesized SlopCore chunks are cached on disk (`/mnt/HC_Volume_105036150/petter/reader-tts-cache`, 200 MB LRU cap).
+- **Standard / default voice** (when `speaker` is omitted or `"default"`):
+  - **NVIDIA Magpie TTS Multilingual** (free-tier NIM, gRPC at `grpc.nvcf.nvidia.com:443`) → `audio/wav`.
+  - **OpenAI `gpt-4o-mini-tts`** → `audio/mpeg` — when text looks Scandinavian (`æ/ø/å`, Norwegian stopwords ≥ 0.15, or `language_code` in `no/nb/nn/da/sv`).
 
 **Sleeper-only** (like the collectors in `scripts/`). Runs under PM2 as
 `reader-tts` on port **3015**, proxied at `sleeper.phareim.no/reader-tts/`.
 
 ## API
 
-- `GET /health` — open; `{ok, service, uptime_ms, synth_count, default_voice,
-  norwegian_backend}`
-- `POST /synthesize` — Bearer `READER_TTS_KEY`; body
-  `{text (≤3000 chars), voice?, language_code?}` → `audio/wav` (Magpie,
-  LINEAR_PCM 22050 Hz mono) or `audio/mpeg` (OpenAI) — read the response
-  Content-Type
+- `GET /health` — open; `{ok, service, uptime_ms, synth_count, default_voice, norwegian_backend, studio3_live, slopcore_cast_count}`
+- `GET /voices` — Bearer `READER_TTS_KEY`; `{studio3Live, voices}` listing active SlopCore cast + Standard
+- `GET /voices/<handle>/avatar` — Bearer `READER_TTS_KEY`; cached `128×128` WebP portrait
+- `POST /synthesize` — Bearer `READER_TTS_KEY`; body `{text (≤3000 chars), speaker?, voice?, language_code?}` → `audio/mpeg` or `audio/wav` with `X-TTS-Engine`, `X-TTS-Speaker`, `X-TTS-Cache` headers
 
 ## Setup
 
@@ -35,7 +37,7 @@ python3 -m venv .venv
 cat > ~/.config/reader-tts/env <<EOF
 NVIDIA_API_KEY=nvapi-...
 READER_TTS_KEY=$(openssl rand -hex 32)
-OPENAI_API_KEY=sk-...          # optional: Norwegian/Scandinavian voice
+OPENAI_API_KEY=sk-...          # Norwegian + SlopCore cloud fallback
 # OPENAI_TTS_MODEL=gpt-4o-mini-tts
 # OPENAI_TTS_VOICE=nova
 EOF
@@ -49,12 +51,5 @@ The same `READER_TTS_KEY` value goes into the Reader Worker as the
 
 ## Notes
 
-- Free-tier NIM: ~40 RPM, and NVIDIA can EOL hosted models (410) — if voice
-  breaks, check `pm2 logs reader-tts` and the model page on build.nvidia.com.
-- Default voice `Magpie-Multilingual.EN-US.Aria`; the model speaks 9 languages
-  (no Norwegian — hence the OpenAI route).
-- ä/ö deliberately do NOT trigger the Scandinavian route: they'd misroute
-  German, which Magpie speaks natively. Swedish detection therefore rests on
-  å and explicit `language_code=sv`.
-- Request validation is tested without Flask or Riva installed:
-  `python3 tts/test_server.py` (stand-ins for both; no network).
+- Request validation, SlopCore cast loading, routing, fallback, and caching are tested without Flask, Riva, or network: `python3 tts/test_server.py`.
+- `ä/ö` deliberately do NOT trigger the Scandinavian route (so German stays on Magpie).

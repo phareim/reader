@@ -1,4 +1,14 @@
-import { chunkTextForTts, locateChunks, TTS } from '../../utils/tts'
+import {
+  activeSentenceAtFraction,
+  buildReadAloudPlan,
+  chunkTextForTts,
+  extractArticleBlocks,
+  findChunkIndexForOffset,
+  formatDuration,
+  locateChunks,
+  splitBlockIntoSentences,
+  TTS,
+} from '../../utils/tts'
 
 describe('chunkTextForTts', () => {
   it('returns no chunks for empty or whitespace-only input', () => {
@@ -112,5 +122,54 @@ describe('locateChunks', () => {
   it('handles empty inputs', () => {
     expect(locateChunks('', [])).toEqual([])
     expect(locateChunks('text', [''])).toEqual([null])
+  })
+})
+
+describe('sentence-aware read-aloud plan', () => {
+  it('separates adjacent DOM block elements without losing exact textContent offsets', () => {
+    const el = document.createElement('div')
+    el.innerHTML = '<h2>Why It Matters</h2><p>First sentence here. Second sentence here.</p><p>Final thought.</p>'
+    const full = el.textContent || ''
+    const blocks = extractArticleBlocks(el)
+    expect(blocks).toHaveLength(3)
+    expect(blocks[0].isHeading).toBe(true)
+    expect(blocks[0].raw).toBe('Why It Matters')
+
+    const plan = buildReadAloudPlan(blocks, { maxChunkChars: 260 })
+    // Heading stands alone; body paragraphs map cleanly back to raw textContent
+    expect(plan[0].text).toBe('Why It Matters')
+    expect(full.slice(plan[0].span.start, plan[0].span.end)).toBe('Why It Matters')
+
+    expect(plan[1].text).toBe('First sentence here. Second sentence here.')
+    expect(plan[1].sentences).toHaveLength(2)
+    expect(full.slice(plan[1].sentences[0].span.start, plan[1].sentences[0].span.end)).toBe('First sentence here.')
+    expect(full.slice(plan[1].sentences[1].span.start, plan[1].sentences[1].span.end)).toBe('Second sentence here.')
+  })
+
+  it('does not split on abbreviations or decimal numbers', () => {
+    const block = { start: 0, end: 72, raw: 'Dr. Hansen paid kr. 3.14 for e.g. coffee. Then she left for Neo Oslo.' }
+    const sents = splitBlockIntoSentences(block, 260)
+    expect(sents.map((s) => s.text)).toEqual([
+      'Dr. Hansen paid kr. 3.14 for e.g. coffee.',
+      'Then she left for Neo Oslo.',
+    ])
+  })
+
+  it('tracks active sentence by playback fraction and resolves click offsets', () => {
+    const plan = buildReadAloudPlan('Short one. Much longer second sentence right here.', { maxChunkChars: 260 })
+    expect(plan).toHaveLength(1)
+    expect(activeSentenceAtFraction(plan[0], 0.05).text).toBe('Short one.')
+    expect(activeSentenceAtFraction(plan[0], 0.85).text).toBe('Much longer second sentence right here.')
+
+    const multi = buildReadAloudPlan('First paragraph here.\n\nSecond paragraph here.', { maxChunkChars: 30 })
+    expect(multi).toHaveLength(2)
+    expect(findChunkIndexForOffset(multi, 4)).toBe(0)
+    expect(findChunkIndexForOffset(multi, multi[1].span.start + 3)).toBe(1)
+  })
+
+  it('formats durations cleanly for tabular display', () => {
+    expect(formatDuration(0)).toBe('0:00')
+    expect(formatDuration(65)).toBe('1:05')
+    expect(formatDuration(195.4)).toBe('3:15')
   })
 })

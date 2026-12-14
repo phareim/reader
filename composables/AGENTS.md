@@ -22,6 +22,7 @@ Shared across every component that calls them — the app's state layer (documen
 - `useSidebar` — mobile workspace sidebar drawer toggle
 - `useCommandPalette` — shared open/close state for `CommandPalette.vue` (driven by `⌘K`/`Ctrl+Shift+P` and the sidebar `Search` button)
 - `useHaptics` — iOS haptic tap helper
+- `useTtsVoices` — session-cached narrator catalog (`GET /api/tts/voices`: SlopCore active cast + Studio 3 live status + Standard) and persisted preferred voice (`localStorage['reader:ttsVoice']`)
 
 Rule: when using `useState` with a `Set`, always **replace** the Set rather than mutating it — Vue's reactivity doesn't track Set mutations.
 
@@ -30,7 +31,7 @@ Rule: when using `useState` with a `Set`, always **replace** the Set rather than
 Created and torn down with one component, holding no global state:
 
 - **`useArticleHighlights(articleId, articleEl)`** — selection → offsets → note overlay → painted `<mark class="hl">`, inline note cards, popover, and removal. Accepts optional preloaded highlights from `GET /api/articles/:id`.
-- **`useReadAloud({ articleEl, article })`** — sentence-boundary chunking, one reused `<audio>` element, `playbackRate` (`1.0×` / `1.25×` / `1.5×` / `1.75×`, persisted in `localStorage['reader:ttsRate']`), `ttsToken` invalidation, CSS Custom Highlight wash, and Media Session wiring. **Caller must call `stopReadAloud()` on unmount.**
+- **`useReadAloud({ articleEl, article })`** — DOM block/sentence-aware chunking (`utils/tts.ts`), sequential 3-chunk lookahead prefetch, one reused `<audio>` element, mid-article narrator switching, clickable scrubber & sentence jump, `playbackRate` (`1.0×`–`1.75×`, persisted in `localStorage['reader:ttsRate']`), `ttsToken` + `AbortController` invalidation, CSS Custom Highlight sentence wash (`tts-reading` + `tts-context`), `ResizeObserver`-tracked margin rail (`activeHighlightRect`), smart user-yielding auto-scroll, and Media Session wiring. **Caller must call `stopReadAloud()` on unmount.**
 - **`useReadingProgress(articleId, article)`** — debounced server-side scroll fraction save, flush on hide/unmount, restore on re-entry.
 - **`useUndoTimer(timeoutMs?)`** — shared timed undo visibility state used by `CardStack`, `ArticleGrid`, and `pages/shelf.vue`.
 - **`useArticleSearch(query, opts?)`** — 250ms debounced, sequence-guarded full-text search against `GET /api/search`.

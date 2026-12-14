@@ -244,10 +244,51 @@ html {
   color: var(--ink-secondary);
 }
 
-/* Read-aloud currently spoken passage via CSS Custom Highlight API */
+/* Read-aloud currently spoken sentence & gliding subtle left-margin rail */
+.prose-reading-wrap {
+  position: relative;
+}
+
+.tts-reading-rail {
+  position: absolute;
+  left: -14px;
+  top: 0;
+  width: 2.5px;
+  border-radius: 999px;
+  background: var(--voice-accent, var(--accent-dot));
+  opacity: 0.78;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--voice-accent, var(--accent-dot)) 42%, transparent);
+  pointer-events: none;
+  will-change: transform;
+  transition:
+    transform 280ms cubic-bezier(0.2, 0, 0, 1),
+    height 240ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 220ms ease;
+}
+
+.tts-reading-rail.is-paused {
+  opacity: 0.34;
+}
+
+.tts-reading-rail.is-busy {
+  opacity: 0.45;
+  animation: listen-pulse 1.2s ease-in-out infinite;
+}
+
+@media (max-width: 640px) {
+  .tts-reading-rail {
+    left: -10px;
+    width: 2px;
+  }
+}
+
 ::highlight(tts-reading) {
-  background-color: var(--accent-wash);
-  color: var(--ink-primary);
+  background-color: rgba(213, 247, 119, 0.11);
+  color: var(--ink-white);
+}
+
+::highlight(tts-context) {
+  background-color: rgba(255, 255, 255, 0.03);
 }
 
 /* User highlights inside articles & search results */
