@@ -13,7 +13,7 @@ A push-only feed (`Feed.kind='found'`, `is_active=0`) that collects bookmarks/sa
 - **Reader stays source-agnostic.** Source-specific logic lives in per-source collectors that normalize each item and POST to `/api/ingest` — except the four linked sources, which the Worker syncs itself (below). Adding a new source = a new collector, zero Reader changes. `Article.source` records per-item origin (`'x-bookmark'`, `'bluesky'`, `'reddit'`, `'sleeper-articles'`, …). Two active Sleeper-side collector scripts remain installed (`bluesky-bookmark-sync.mjs` and `sleeper-articles-sync.mjs`); each reads Reader creds from `~/.config/reader/env` (`READER_API_URL` + `READER_MCP_TOKEN`).
 
 The four **linked sources** (X, Reddit, Hacker News, GitHub) are Worker-side instead —
-see [`../server/AGENTS.md`](../server/AGENTS.md).
+see [`../docs/architecture/linked-sources.md`](../docs/architecture/linked-sources.md).
 
 ## Collectors
 
@@ -41,7 +41,7 @@ Every unit is vendored under `scripts/systemd/`; whether it runs depends on whet
 
 ## Discover candidate collectors
 
-The crawl itself is Worker-side ([`../server/AGENTS.md`](../server/AGENTS.md)).
+The crawl itself is Worker-side ([`../docs/architecture/discover-crawl.md`](../docs/architecture/discover-crawl.md)).
 
 - **More sources** (beyond the blogroll graph): collectors normalize their finds and POST to `POST /api/discover/candidates` — Reader stays source-agnostic, exactly like the Found feed's collector seam. `scripts/hn-frontpage-candidates.mjs` (weekly `reader-hn-candidates.timer`, Mon 07:10): one Algolia HN API call for 30 days of front-page stories → domains with ≥3 appearances (capped 20, big-media/platform hosts excluded) → source `hn-frontpage`, label "Hacker News front page". `scripts/feed-candidates.mjs` (the monthly SFL-saves miner) also pushes its shortlist (only candidates with a working feed) as source `sfl-saves`, label "Your SFL saves" — `--no-push` opts out; it still never auto-subscribes. `scripts/ooh-directory-candidates.mjs` (weekly `reader-ooh-candidates.timer`, Wed 07:15): mines [ooh.directory](https://ooh.directory) (Phil Gyford's hand-curated ~2,400-blog directory) — a hand-written `TAG_CATEGORIES` map in the script turns the user's feed tags into directory categories, a round-robin cursor covers 3 categories per run, entries quiet >365 days are skipped, and each new blog's "More info" page is scraped for the exact RSS URL so candidates POST **with `feedUrl`** and skip the expensive resolve stage; seen-set + cursor persist in `~/.config/reader/ooh-state.json`; polite scraping (first category page only, ≤20 info pages/run, 400ms delays, honest bot UA). Flags: `--dry-run`, `--verbose`, `--categories a/b,c/d`, `--per-run N`, `--max N`, `--max-age-days N`. Labeled sources render in the via-line just like feed titles (`COALESCE(f.title, e.label)`), and a candidate recommended by both a blogroll and HN ranks `via 2`.
 
@@ -54,7 +54,7 @@ The crawl itself is Worker-side ([`../server/AGENTS.md`](../server/AGENTS.md)).
 - `scripts/sync-stale.mjs` — trigger for `POST /api/internal/sync-stale` (`reader-sync-stale.timer`, every 10 min)
 - `scripts/sync-sources.mjs` — trigger for `POST /api/internal/sync-sources` (`reader-sources-sync.timer`, 07/19:30)
 - `scripts/rest-faded.mjs` — trigger for `POST /api/internal/rest-faded` (`reader-rest-faded.timer`, nightly 03:20; marks faded rss articles read)
-- `scripts/score-interest.mjs` — trigger for `POST /api/internal/score-interest` (`reader-score-interest.timer`, every 30 min; fills `Article.interest` via TypeSafe Jev — see [`../server/AGENTS.md`](../server/AGENTS.md))
+- `scripts/score-interest.mjs` — trigger for `POST /api/internal/score-interest` (`reader-score-interest.timer`, every 30 min; fills `Article.interest` via TypeSafe Jev — see [`../docs/architecture/interest-score.md`](../docs/architecture/interest-score.md))
 - `scripts/discover-crawl.mjs` — five-call stage sequence for the Discover crawl (`reader-discover-crawl.timer`, every 6h)
 - `scripts/taste-highlight-backfill.mjs` — mirrors highlights into taste-maker (see [`../docs/architecture/integrations.md`](../docs/architecture/integrations.md))
 - `scripts/gen_icon.py` — regenerates the app icon family (see [`../components/AGENTS.md`](../components/AGENTS.md))

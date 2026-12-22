@@ -42,7 +42,7 @@ load only when you are actually working there.
 
 | You are working on | Read |
 |---|---|
-| API routes, auth, D1/R2, feed sync, full-text, rigs, Discover crawl | [`server/AGENTS.md`](server/AGENTS.md) |
+| Server code: D1/R2, auth and parsing traps, and the map to its docs (routes, auth, full-text, linked sources) | [`server/AGENTS.md`](server/AGENTS.md) |
 | Design system, sidebar, primitives, card deck, grid, reader chrome | [`components/AGENTS.md`](components/AGENTS.md) |
 | The four rooms, the reader, keyboard shortcuts | [`pages/AGENTS.md`](pages/AGENTS.md) |
 | Pure logic: gestures, pagination, sanitization, chunking | [`utils/AGENTS.md`](utils/AGENTS.md) |
@@ -99,7 +99,7 @@ are in [`__tests__/AGENTS.md`](__tests__/AGENTS.md).
 
 ## Legacy image URLs
 
-The Worker has no LLM keys and no `AI` binding. Old article rows may carry Unsplash filler image URLs — `utils/cardData.ts` (`cardImageUrl`) filters them client-side; never show them. Full-text fetch replaces filler or missing `image_url` with the page's og:image (see "Full-text fetching" in [`server/AGENTS.md`](server/AGENTS.md)).
+The Worker has no LLM keys and no `AI` binding. Old article rows may carry Unsplash filler image URLs — `utils/cardData.ts` (`cardImageUrl`) filters them client-side; never show them. Full-text fetch replaces filler or missing `image_url` with the page's og:image (see [`docs/architecture/fulltext.md`](docs/architecture/fulltext.md)).
 
 ## Environment Variables
 
@@ -163,7 +163,7 @@ In production, `NUXT_SFL_API_URL`, `NUXT_TASTE_API_URL`, `NUXT_TTS_API_URL`, `NU
 
 ## Deployment
 
-Deployed as a Cloudflare Worker (SSR via Nitro `cloudflare-module` preset) at `reader.phareim.no`. Config in `wrangler.toml` — bindings: `DB` (D1 `reader-service`, `migrations_dir = "database/migrations"`), `ARTICLE_BUCKET` (R2 `reader-articles`), `IMAGES` (Cloudflare Images — the `/api/img` resizing proxy, see [`server/AGENTS.md`](server/AGENTS.md)). CI in `.github/workflows/deploy.yml` runs **`npm test`** (the gate — a red suite ships nothing, not even the migrations), then `npm run build`, then **`wrangler d1 migrations apply reader-service --remote`**, then `wrangler deploy` on every push to `main` (needs `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` secrets). **Schema changes = a new numbered file in `database/migrations/`** (keep the `NNN-name.sql` convention; also mirror the change into `database/d1-schema.sql` for fresh installs) — commit it and CI applies it before the Worker ships. Applied migrations are tracked in the `d1_migrations` table (`wrangler d1 migrations list reader-service --remote` shows what's pending); migrations 003–018 were applied by hand and backfilled into it, so never re-apply those by hand. Local dev DB: `wrangler d1 migrations apply reader-service --local`.
+Deployed as a Cloudflare Worker (SSR via Nitro `cloudflare-module` preset) at `reader.phareim.no`. Config in `wrangler.toml` — bindings: `DB` (D1 `reader-service`, `migrations_dir = "database/migrations"`), `ARTICLE_BUCKET` (R2 `reader-articles`), `IMAGES` (Cloudflare Images — the `/api/img` resizing proxy, see [`docs/architecture/image-proxy.md`](docs/architecture/image-proxy.md)). CI in `.github/workflows/deploy.yml` runs **`npm test`** (the gate — a red suite ships nothing, not even the migrations), then `npm run build`, then **`wrangler d1 migrations apply reader-service --remote`**, then `wrangler deploy` on every push to `main` (needs `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID` secrets). **Schema changes = a new numbered file in `database/migrations/`** (keep the `NNN-name.sql` convention; also mirror the change into `database/d1-schema.sql` for fresh installs) — commit it and CI applies it before the Worker ships. Applied migrations are tracked in the `d1_migrations` table (`wrangler d1 migrations list reader-service --remote` shows what's pending); migrations 003–018 were applied by hand and backfilled into it, so never re-apply those by hand. Local dev DB: `wrangler d1 migrations apply reader-service --local`.
 
 Each secret above gates one feature; without it that feature fails soft (503, or its row hidden) and everything else works. Sources: the SFL API key for `NUXT_SFL_API_KEY`, `READER_TTS_KEY` from `~/.config/reader-tts/env` on Sleeper for `NUXT_TTS_API_KEY`.
 
