@@ -16,13 +16,7 @@
         </button>
 
         <span class="flex min-w-0 items-center gap-2">
-          <span v-if="!signedOut && headerCount > 0" class="lime-dot" aria-hidden="true" />
           <MonoLabel class="topbar-title min-w-0 truncate text-ink">{{ headerTitle }}</MonoLabel>
-          <span
-            v-if="!signedOut"
-            class="topbar-meta"
-            :aria-label="`${headerCount} unread`"
-          >· {{ softCount(headerCount) }}</span>
         </span>
       </div>
 
@@ -201,7 +195,6 @@
 
 <script setup lang="ts">
 import type { Article } from '~/types'
-import { softCount } from '~/utils/decay'
 import { formatTopicLabel } from '~/utils/topics'
 
 const props = defineProps<{ tag?: string; feedId?: number; title?: string }>()
@@ -211,8 +204,6 @@ const {
   fetchArticles,
   loadMoreArticles,
   unreadArticles,
-  articles,
-  total,
   hasMore,
   loadingMore,
   markAllAsRead,
@@ -262,14 +253,6 @@ const feedsLoaded = ref(false)
 
 const gridArticles = computed(() =>
   unreadArticles.value.filter((a) => !savedArticleIds.value.has(a.id)) as Article[],
-)
-
-const gridCount = computed(() => {
-  const consumed = articles.value.length - gridArticles.value.length
-  return Math.max(gridArticles.value.length, total.value - consumed)
-})
-const headerCount = computed(() =>
-  viewMode.value === 'deck' ? unreadCount.value : gridCount.value,
 )
 
 function refillDeck() {
@@ -327,12 +310,11 @@ async function markAllRead() {
   if (markingAll.value) return
   markingAll.value = true
   try {
-    const res = await markAllAsRead(props.feedId, props.tag)
+    await markAllAsRead(props.feedId, props.tag)
     await loadArticles()
     refillDeck()
     topicsApi?.fetchTopics().catch(() => {})
-    const n = res?.markedCount ?? 0
-    showSuccess(n === 1 ? '1 article marked read' : `${n} articles marked read`)
+    showSuccess('All marked as read')
   } catch {
     showError('Could not mark all read')
   } finally {

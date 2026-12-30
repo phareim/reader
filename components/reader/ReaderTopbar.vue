@@ -19,7 +19,7 @@
           <polyline points="15 18 9 12 15 6" />
         </svg>
         <span class="truncate">
-          <strong>Deck</strong><span v-if="unreadCount > 0" class="hidden sm:inline"> · {{ softCount(unreadCount) }} unread</span>
+          <strong>Deck</strong>
         </span>
       </button>
     </div>
@@ -181,12 +181,10 @@
 </template>
 
 <script setup lang="ts">
-import { softCount } from '~/utils/decay'
 import type { ReadAloudState } from '~/composables/useReadAloud'
 import type { TtsVoiceOption } from '~/composables/useTtsVoices'
 
 const props = withDefaults(defineProps<{
-  unreadCount: number
   readAloud: ReadAloudState
   voices?: TtsVoiceOption[]
   studio3Live?: boolean

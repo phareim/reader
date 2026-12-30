@@ -14,13 +14,13 @@ Pages that mount these live in [`../pages/AGENTS.md`](../pages/AGENTS.md); pure 
 - `FeedFavicon.vue` — feed favicon (`directFaviconUrl` via gstatic faviconV2), hides cleanly on error
 
 **Workspace shell** (`components/`):
-- `WorkspaceSidebar.vue` — Juice `232px` sticky desktop navigation rail (`>960px`) & mobile slide-in drawer (`≤960px` via `useSidebar()`): brand mark, `Search ⌘K` button (opens `CommandPalette` via `useCommandPalette()`), primary nav (`Deck`, `Found` when present, `Shelf`, `Sources` with live counts), dynamic `Topics` section (up to 6 ranked/pinned active topics + `All`/`Less` toggle via `useTopics()`), library nav (`Highlights`, `Good reads`, `Taste`, `Discover`), and `Self-hosted` + `MCP` footer
-- `TopicBar.vue` — compact horizontal topic strip mounted under the Deck topbar (`All` + dynamic top 6 / pinned topics with soft counts, fresh dots, and `+N` overflow popover with pin toggles)
+- `WorkspaceSidebar.vue` — Juice `232px` sticky desktop navigation rail (`>960px`) & mobile slide-in drawer (`≤960px` via `useSidebar()`): brand mark, `Search ⌘K` button (opens `CommandPalette` via `useCommandPalette()`), primary nav (`Deck`, `Found` when present, `Shelf`, `Sources` with counts only for saved items and sources), dynamic `Topics` section (up to 6 ranked/pinned active topics + `All`/`Less` toggle via `useTopics()`), library nav (`Highlights`, `Good reads`, `Taste`, `Discover`), and `Self-hosted` + `MCP` footer
+- `TopicBar.vue` — compact horizontal topic strip mounted under the Deck topbar (`All` + dynamic top 6 / pinned topics with `+N` overflow popover with pin toggles)
 - `RoomTopbar.vue` — reusable `56px` sticky frosted `.topbar` with mobile menu button
 - `BottomBar.vue` — mobile-only (`≤960px`, hidden `>960px` via CSS) frosted dark room switcher (`Deck` / `Found` / `Shelf` / `Sources`); hidden on `/article/*`, `/login`, and signed-out doorstep
 
 **Reader chrome** (`components/reader/`):
-- `ReaderTopbar.vue` — sticky `56px` frosted article bar with mobile drawer toggle, `< Deck · N unread`, `Listen` (opens `ReaderListenPopover` for personal accounts, shows active narrator avatar + mini-equalizer while playing), `Speed read`, `Save to Shelf`, `Elevate` (personal only), `Aa` reading comfort toggle, `Open original`, and a GPU `scaleX` lime scroll progress rail
+- `ReaderTopbar.vue` — sticky `56px` frosted article bar with mobile drawer toggle, `< Deck`, `Listen` (opens `ReaderListenPopover` for personal accounts, shows active narrator avatar + mini-equalizer while playing), `Speed read`, `Save to Shelf`, `Elevate` (personal only), `Aa` reading comfort toggle, `Open original`, and a GPU `scaleX` lime scroll progress rail
 - `ReaderListenPopover.vue` — narrator picker popover listing active SlopCore cast (portraits, voice taglines, `SlopCore live` / `Cloud studio` status) plus Standard fallback and Stop control; used both under `Listen` (`placement="down"`) and inline in `ReadAloudBar` (`placement="up"`)
 - `ReaderComfortPopover.vue` — `Aa` popover (`Small 16px / Default 17.5px / Large 19.5px`, `Narrow 580px / Wide 660px`), persisted via `useReadingComfort()`
 - `ReaderEndFlow.vue` — primary lime `Mark as read`, secondary `Save to Shelf`, `Good read`, X / Threads share buttons, and Juice's `Up next in Deck` card

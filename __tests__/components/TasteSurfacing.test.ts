@@ -94,7 +94,8 @@ describe('surfacing UI components', () => {
       props: { filteredOutCount: 14 },
       global: { stubs },
     })
-    expect(w.text()).toContain('14 lower-priority items')
+    expect(w.text()).not.toContain('14')
+    expect(w.text()).toContain('Show all')
     await w.find('button').trigger('click')
     expect(w.emitted('showAll')).toBeTruthy()
   })

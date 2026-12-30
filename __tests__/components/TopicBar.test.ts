@@ -49,7 +49,7 @@ beforeEach(() => {
 })
 
 describe('TopicBar', () => {
-  it('renders All plus the 6 featured dynamic topics with soft counts and overflow button', () => {
+  it('renders All plus the 6 featured dynamic topics without unread counts', () => {
     const w = mount(TopicBar, { global: { stubs: { NuxtLink: NuxtLinkStub } } })
 
     const links = w.findAll('.topic-strip a')
@@ -64,7 +64,7 @@ describe('TopicBar', () => {
     ])
     expect(links[0].classes()).toContain('active')
     expect(links[1].text()).toContain('AI')
-    expect(links[1].text()).toContain('40+')
+    expect(links[1].text()).toBe('AI')
     expect(w.find('.topic-more-btn').text()).toContain('+1')
     w.unmount()
   })
@@ -82,6 +82,7 @@ describe('TopicBar', () => {
     expect(w.find('.topic-popover').exists()).toBe(true)
     const rows = w.findAll('.topic-popover-row')
     expect(rows).toHaveLength(7)
+    expect(rows[0].find('.topic-popover-link').text()).toBe('AI')
 
     await rows[6].find('.topic-pin-btn').trigger('click')
     expect(togglePinMock).toHaveBeenCalledWith('norway')

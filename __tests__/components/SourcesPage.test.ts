@@ -95,13 +95,13 @@ const rows = (w: any) => w.findAll('li.feed-row')
 const toggleOf = (row: any) => row.find('.feed-more')
 
 describe('pages/sources.vue', () => {
-  it('renders one calm line per feed: title link, count only when unread', async () => {
+  it('renders one calm line per feed: title link without unread counts', async () => {
     const w = await mountPage()
 
     const items = rows(w)
     expect(items).toHaveLength(2)
     expect(items[0].find('a[href="/feed/1"]').text()).toContain('Alpha Blog')
-    expect(items[0].find('.mono-label').text()).toBe('4')
+    expect(items[0].find('.mono-label').exists()).toBe(false)
     // Beta is caught up — no zero shown.
     expect(items[1].find('.mono-label').exists()).toBe(false)
   })

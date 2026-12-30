@@ -71,7 +71,6 @@
                 <span class="truncate">{{ feed.title }}</span>
               </NuxtLink>
               <div class="flex shrink-0 items-center gap-4">
-                <MonoLabel v-if="feed.unreadCount > 0">{{ feed.unreadCount }}</MonoLabel>
                 <button
                   type="button"
                   class="mono-button feed-more"
@@ -334,7 +333,7 @@ async function add() {
   try {
     const res = await smartAddFeed(newUrl.value)
     if (res.type === 'feed_added') {
-      showSuccess(`Added ${res.feed.title} — ${res.articlesAdded} articles`)
+      showSuccess(`Added ${res.feed.title}`)
       newUrl.value = ''
     } else if (res.type === 'feed_exists') {
       showError(`Already subscribed to ${res.feed.title}`)
@@ -359,9 +358,9 @@ async function addDiscovered(feed: DiscoveredFeedOption) {
   if (busyUrl.value) return
   busyUrl.value = feed.url
   try {
-    const res = await addFeed(feed.url)
+    await addFeed(feed.url)
     addedUrls.value = [...addedUrls.value, feed.url]
-    showSuccess(`Added — ${res.articlesAdded} articles`)
+    showSuccess('Feed added')
   } catch (err: any) {
     if (err.statusCode === 409 || err.status === 409) {
       addedUrls.value = [...addedUrls.value, feed.url]
@@ -414,7 +413,7 @@ async function syncFeed(feed: Feed) {
   try {
     const res = await refreshFeed(feed.id)
     const n = res?.newArticles ?? 0
-    showSuccess(n === 0 ? 'No new articles' : n === 1 ? '1 new article' : `${n} new articles`)
+    showSuccess(n === 0 ? 'No new articles' : 'New articles available')
   } catch { showError('Sync failed') }
   finally { syncingFeedId.value = null }
 }

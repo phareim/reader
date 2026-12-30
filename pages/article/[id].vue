@@ -1,6 +1,5 @@
 <template>
   <ReaderTopbar
-    :unread-count="deckUnread"
     :read-aloud="readAloud"
     :voices="voices"
     :studio3-live="studio3Live"
@@ -261,7 +260,6 @@ const { isSaved, saveArticle, unsaveArticle, ensureSavedArticleIds, savedArticle
 const { isGoodRead, seedGoodRead, toggleGoodRead } = useGoodReads()
 const { elevate } = useElevate()
 const { personal } = useAuth()
-const { feeds } = useFeeds()
 const { markAsRead, markReadLocally, loadArticle, articles: contextArticles } = useArticles()
 const { showSuccess, showError } = useToast()
 
@@ -276,9 +274,6 @@ const articleEl = ref<HTMLElement | null>(null)
 
 const saved = computed(() => isSaved(id))
 const goodRead = computed(() => isGoodRead(id))
-const deckUnread = computed(() =>
-  feeds.value.reduce((sum: number, f: any) => sum + (f.kind === 'found' ? 0 : (f.unreadCount || 0)), 0),
-)
 const relativeDate = computed(() =>
   article.value?.publishedAt ? formatRelativeDate(article.value.publishedAt) : '',
 )

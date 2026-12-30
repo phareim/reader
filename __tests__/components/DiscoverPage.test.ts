@@ -101,7 +101,7 @@ describe('pages/discover.vue', () => {
     await flushPromises()
 
     expect(fetchMock).toHaveBeenCalledWith('/api/discover/1/subscribe', { method: 'POST' })
-    expect(showSuccess).toHaveBeenCalledWith('Added A Friend — 12 articles')
+    expect(showSuccess).toHaveBeenCalledWith('Added A Friend')
     const row = w.findAll('li')[0]
     expect(row.text()).toContain('Added')
     expect(row.find('.action-label').exists()).toBe(false)

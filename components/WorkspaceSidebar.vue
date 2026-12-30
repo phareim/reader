@@ -29,7 +29,6 @@
           </svg>
           <span>Deck</span>
         </span>
-        <span v-if="deckUnread > 0" class="nav-count"><span class="lime-dot" />{{ softCount(deckUnread) }}</span>
       </NuxtLink>
 
       <NuxtLink v-if="hasFoundFeed" to="/found" class="nav-item" :class="{ active: isActive('/found') }" :aria-current="isActive('/found') ? 'page' : undefined" @click="closeSidebar">
@@ -39,7 +38,6 @@
           </svg>
           <span>Found</span>
         </span>
-        <span v-if="foundUnread > 0" class="nav-count">{{ softCount(foundUnread) }}</span>
       </NuxtLink>
 
       <NuxtLink to="/shelf" class="nav-item" :class="{ active: isActive('/shelf') }" :aria-current="isActive('/shelf') ? 'page' : undefined" @click="closeSidebar">
@@ -93,12 +91,11 @@
           <span class="nav-item-left">
             <span
               class="topic-nav-dot"
-              :class="{ active: isTopicActive(topic.slug), fresh: topic.freshCount > 0 }"
+              :class="{ active: isTopicActive(topic.slug) }"
               aria-hidden="true"
             />
             <span class="truncate">{{ topic.label }}</span>
           </span>
-          <span v-if="topic.flowingCount > 0" class="nav-count">{{ softCount(topic.flowingCount) }}</span>
         </NuxtLink>
       </nav>
 
@@ -161,7 +158,6 @@
 </template>
 
 <script setup lang="ts">
-import { softCount } from '~/utils/decay'
 
 const route = useRoute()
 const { open: sidebarOpen, closeSidebar } = useSidebar()
@@ -174,10 +170,6 @@ const showAllTopics = ref(false)
 
 const foundFeed = computed(() => feeds.value.find((f: any) => f.kind === 'found'))
 const hasFoundFeed = computed(() => Boolean(foundFeed.value) || route.name === 'found')
-const foundUnread = computed(() => foundFeed.value?.unreadCount ?? 0)
-const deckUnread = computed(() =>
-  feeds.value.reduce((sum: number, f: any) => sum + (f.kind === 'found' ? 0 : (f.unreadCount || 0)), 0),
-)
 const savedCount = computed(() => savedArticleIds.value.size)
 
 const activeTagSlug = computed(() =>

@@ -119,7 +119,7 @@ async function add(row: DiscoverRow) {
       { method: 'POST' },
     )
     added.value = { ...added.value, [row.id]: true }
-    showSuccess(`Added ${res.feed.title}${res.articlesAdded ? ` — ${res.articlesAdded} articles` : ''}`)
+    showSuccess(`Added ${res.feed.title}`)
   } catch {
     showError('Could not add — the feed did not respond')
   } finally {

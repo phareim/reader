@@ -321,7 +321,7 @@ async function retrain() {
     })
     await loadTaste()
     const dupText = res.duplicatesFolded > 0 ? `, folded ${res.duplicatesFolded} duplicates` : ''
-    showSuccess(`Trained — scored ${res.scoredCount} unread${dupText}`)
+    showSuccess(`Trained${dupText}`)
   } catch {
     showError('Retrain failed')
   } finally {

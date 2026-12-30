@@ -18,13 +18,7 @@
         :class="{ active: isActive(topic.slug) }"
         :aria-current="isActive(topic.slug) ? 'page' : undefined"
       >
-        <span
-          v-if="topic.freshCount > 0 && !isActive(topic.slug)"
-          class="topic-fresh-dot"
-          aria-hidden="true"
-        />
         <span>{{ topic.label }}</span>
-        <span v-if="topic.flowingCount > 0" class="topic-count">{{ softCount(topic.flowingCount) }}</span>
       </NuxtLink>
     </div>
 
@@ -69,14 +63,8 @@
               @click="moreOpen = false"
             >
               <span class="topic-popover-name">
-                <span
-                  v-if="topic.freshCount > 0"
-                  class="topic-fresh-dot"
-                  aria-hidden="true"
-                />
                 <span class="truncate">{{ topic.label }}</span>
               </span>
-              <span class="topic-popover-count">{{ softCount(topic.flowingCount) }}</span>
             </NuxtLink>
 
             <button
@@ -110,7 +98,6 @@
 </template>
 
 <script setup lang="ts">
-import { softCount } from '~/utils/decay'
 
 const props = defineProps<{ activeTag?: string }>()
 
