@@ -35,7 +35,10 @@ generic cleaner — the email-shaped sibling of `feedRigs`. A forwarded
 newsletter arrives with the *forwarder* as sender, so rigs key on the link
 hosts inside the body (matching exact hosts and subdomains like
 `us6.list-manage.com` or `*.substack.com`). Hooks (`pickUrl`, `author`, `body`)
-all fail soft to the generic path. Current rigs: **`tldr`** (unwraps `/CL0/`
+all fail soft to the generic path. For TLDR, the reading view moves the blank
+line after each bold linked headline above it, including in stored issues.
+
+Current rigs: **`tldr`** (unwraps `/CL0/`
 redirects, picks web-version URL, sets author `TLDR`), **`substack`** (folds
 `open.substack.com` & strips referral params so emailed issues dedupe cleanly
 against RSS/bookmarks), **`beehiiv`** (unwraps query redirects & picks web post

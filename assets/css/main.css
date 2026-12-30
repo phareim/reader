@@ -107,6 +107,17 @@ html {
   text-decoration-color: var(--accent-dot);
 }
 
+/* TLDR inserts a blank line between each linked headline and its summary. */
+.prose-tldr a:has(strong):has(+ br + br) {
+  display: block;
+  margin: 1.4em 0 0.2em;
+}
+
+.prose-tldr a:has(strong) + br:has(+ br),
+.prose-tldr a:has(strong) + br + br {
+  display: none;
+}
+
 .prose blockquote {
   margin: 34px 0;
   padding: 4px 0 4px 22px;

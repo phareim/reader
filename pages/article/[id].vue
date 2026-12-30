@@ -115,7 +115,13 @@
           }"
           aria-hidden="true"
         />
-        <div ref="articleEl" class="prose" v-html="sanitizedContent" @click="onBodyClick" />
+        <div
+          ref="articleEl"
+          class="prose"
+          :class="{ 'prose-tldr': article.author === 'TLDR' || article.url?.startsWith('https://a.tldrnewsletter.com/') }"
+          v-html="sanitizedContent"
+          @click="onBodyClick"
+        />
       </div>
 
       <!-- Inline reader notes for highlights on this article -->
