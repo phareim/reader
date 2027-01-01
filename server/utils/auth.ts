@@ -3,7 +3,7 @@ import { getD1 } from '~/server/utils/cloudflare'
 import { getSessionUser } from '~/server/utils/session'
 
 export function toPublicUser(user: any) {
-  return { id: user.id, email: user.email, name: user.name, image: user.image || null }
+  return { id: user.id, email: user.email, name: user.name, image: user.image || null, family: user.family === 1 }
 }
 
 /**

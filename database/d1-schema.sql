@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS "User" (
   name TEXT,
   email TEXT UNIQUE,
   password_hash TEXT,
+  family INTEGER NOT NULL DEFAULT 0 CHECK (family IN (0, 1)),
   image TEXT,
   created_at TEXT DEFAULT (CURRENT_TIMESTAMP),
   updated_at TEXT DEFAULT (CURRENT_TIMESTAMP),

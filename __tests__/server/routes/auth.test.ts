@@ -51,7 +51,7 @@ describe('POST /api/auth/sign-in', () => {
     const { status, body, event } = await post(signIn, db, { email: user.email, password: PASSWORD })
 
     expect(status).toBe(200)
-    expect(body).toEqual({ user: { id: 'user-1', email: 'petter@example.com', name: 'Petter', image: null } })
+    expect(body).toEqual({ user: { id: 'user-1', email: 'petter@example.com', name: 'Petter', image: null, family: false } })
 
     // The session row the sibling apps read: (id, user_id, token, expires_at).
     const insert = db.matching(/INSERT INTO "session" \(id, user_id, token, expires_at\)/)[0]
@@ -331,13 +331,19 @@ describe('GET /api/auth/session', () => {
     const { body } = await callHandler(sessionGet, event)
 
     expect(body).toEqual({
-      user: { id: 'user-1', email: 'petter@example.com', name: 'Petter', image: null },
+      user: { id: 'user-1', email: 'petter@example.com', name: 'Petter', image: null, family: false },
       features: { personal: true },
     })
     // Looked up by token, unexpired only.
     const lookup = db.matching(/FROM "session" s JOIN "User" u ON u\.id = s\.user_id WHERE s\.token = \? AND s\.expires_at > \?/)[0]
     expect(lookup.binds[0]).toBe('test-session-token')
     expect(setCookies(event)[0]).toContain('session_token=test-session-token')
+  })
+
+  it('returns family membership independently of personal features', async () => {
+    const db = fakeD1(authAs({ ...await userRow(), family: 1 }))
+    const { body } = await callHandler(sessionGet, makeEvent({ headers: SESSION_COOKIE, db }))
+    expect(body.user.family).toBe(true)
   })
 
   it('marks an account outside the allowlist as not personal', async () => {
